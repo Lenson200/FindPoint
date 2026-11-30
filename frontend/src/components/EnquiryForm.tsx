@@ -20,9 +20,10 @@ export function EnquiryForm({ defaultType = "general" }: { defaultType?: string 
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     setState("submitting");
     setMessage("");
-    const data = Object.fromEntries(new FormData(event.currentTarget));
+    const data = Object.fromEntries(new FormData(form));
     try {
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1"}/enquiries/`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
@@ -31,7 +32,8 @@ export function EnquiryForm({ defaultType = "general" }: { defaultType?: string 
       if (!response.ok) throw new Error(body.detail || Object.values(body).flat().join(" "));
       setState("success");
       setMessage(locale === "en" ? "Thank you. Your enquiry has been routed to the right Find Point team." : "شكراً لك. تم توجيه استفسارك إلى فريق فايند بوينت المناسب.");
-      event.currentTarget.reset();
+      form.reset();
+      setType("general");
     } catch (error) {
       setState("error");
       setMessage(error instanceof Error ? error.message : "We could not submit your enquiry. Please try WhatsApp.");

@@ -2,6 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  async rewrites() {
+    const route = process.env.NEXT_PUBLIC_ADMIN_ROUTE || "/findpoint-ops";
+    return [{ source: route, destination: "/operations" }];
+  },
   images: {
     formats: ["image/avif", "image/webp"],
     remotePatterns: [

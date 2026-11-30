@@ -38,6 +38,14 @@ python manage.py runserver
 
 The API starts at `http://localhost:8000/api/` and Django admin at `http://localhost:8000/admin/`.
 
+## Operations dashboard
+
+The staff-only operations workspace is served at the route set by
+`NEXT_PUBLIC_ADMIN_ROUTE` (development default: `/findpoint-ops`). It always
+requires Django staff credentials and does not place passwords in URLs. Create
+an account with `python manage.py createsuperuser`, or assign the staff flag and
+permissions to an approved employee.
+
 ## Project areas
 
 - `frontend/` — bilingual corporate site, service pages, wholesale catalogue, portals, forms and SEO
