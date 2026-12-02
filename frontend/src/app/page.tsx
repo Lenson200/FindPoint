@@ -11,7 +11,7 @@ import { WhatsApp } from "@/components/WhatsApp";
 export default function Home() {
   const { locale } = useLocale();
   const t = copy[locale];
-  const whatsappNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "97400000000";
+  const whatsappNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "97450419367";
   return <main>
     <section className="hero">
       <div className="container hero-inner">

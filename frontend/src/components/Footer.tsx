@@ -24,8 +24,11 @@ export function Footer() {
         </div>
         <div>
           <h3>{locale === "en" ? "Connect" : "تواصل"}</h3>
-          <a href="mailto:info@findpoint.qa"><Mail size={16} /> info@findpoint.qa</a>
-          <a href="tel:+97400000000"><Phone size={16} /> +974 0000 0000</a>
+          <a href="mailto:info@findpointco.com"><Mail size={16} /> info@findpointco.com</a>
+          <a href="mailto:sales@findpointco.com"><Mail size={16} /> sales@findpointco.com</a>
+          <a href="mailto:admin@findpointco.com"><Mail size={16} /> admin@findpointco.com</a>
+          <a href="mailto:privacy@findpointco.com"><Mail size={16} /> privacy@findpointco.com</a>
+          <a href="tel:+97450419367"><Phone size={16} /> +974 5041 9367</a>
           <span><MapPin size={16} /> Doha, State of Qatar</span>
         </div>
         <div>
