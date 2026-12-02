@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/LocaleProvider";
 import { products } from "@/lib/content";
+import { reportClientError } from "@/lib/error-reporting";
 
 type CatalogueProduct = {
   id: number | string;
@@ -28,7 +29,7 @@ export function Catalogue(){
     fetch(`${process.env.NEXT_PUBLIC_API_URL||"http://localhost:8000/api/v1"}/products/`)
       .then(async response=>{if(!response.ok)throw new Error("Catalogue service unavailable");return response.json();})
       .then(data=>{if(Array.isArray(data.results))setItems(data.results);})
-      .catch(()=>setCatalogueError(en?"The live catalogue is temporarily unavailable; featured supply categories are shown.":"الدليل المباشر غير متاح مؤقتاً؛ تُعرض فئات التوريد المميزة."));
+      .catch(()=>{reportClientError("catalogue-load");setCatalogueError(en?"The live catalogue is temporarily unavailable; featured supply categories are shown.":"الدليل المباشر غير متاح مؤقتاً؛ تُعرض فئات التوريد المميزة.");});
   },[en]);
   const categoryValues=[...new Set(items.map(item=>item.category))];
   const categories=["all",...categoryValues];

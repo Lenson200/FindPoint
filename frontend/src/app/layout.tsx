@@ -3,9 +3,10 @@ import Script from "next/script";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
+import { ErrorReporter } from "@/components/ErrorReporter";
 import "./globals.css";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://findpoint.qa";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.findpointco.com";
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: { default: "Find Point Trading & Services | Qatar", template: "%s | Find Point Qatar" },
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body>
+        <ErrorReporter />
         {gaId && <>
           <Script src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} strategy="afterInteractive" />
           <Script id="google-analytics" strategy="afterInteractive">{`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','${gaId}');`}</Script>

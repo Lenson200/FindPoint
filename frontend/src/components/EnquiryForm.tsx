@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLocale } from "./LocaleProvider";
+import { reportClientError } from "@/lib/error-reporting";
 
 const enquiryTypes = ["general", "quotation", "supplier", "event", "consultation", "knowcents"] as const;
 type FormState = "idle" | "submitting" | "success" | "error";
@@ -35,6 +36,7 @@ export function EnquiryForm({ defaultType = "general" }: { defaultType?: string 
       form.reset();
       setType("general");
     } catch (error) {
+      reportClientError("enquiry-submit");
       setState("error");
       setMessage(error instanceof Error ? error.message : "We could not submit your enquiry. Please try WhatsApp.");
     }

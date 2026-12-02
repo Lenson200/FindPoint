@@ -6,7 +6,7 @@ A bilingual digital business platform for a Qatar-based diversified company span
 
 - **Frontend:** Next.js 15, React 19 and TypeScript
 - **Backend:** Django
-- **Development database:** SQLite
+- **Development database:** PostgreSQL, with a separate SQLite fallback if unavailable at startup
 - **Production database path:** PostgreSQL via `DATABASE_URL`
 - **Target hosting:** Google Cloud Platform
 
