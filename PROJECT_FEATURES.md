@@ -1,0 +1,106 @@
+# Find Point — Product & Feature Ledger
+
+> A living record of every shipped capability, planned platform module and deployment consideration for the Find Point digital business platform.
+
+**Status key:** `● shipped` · `◐ configured / integration pending` · `○ roadmap`
+
+## 1. Corporate experience
+
+| Status | Capability | Functional detail |
+|---|---|---|
+| ● | Responsive bilingual website | English and Arabic, client-side language persistence, complete RTL layout support |
+| ● | Brand-led visual identity | Navy, blue and gold system derived from the supplied Find Point logo |
+| ● | Company profile | Purpose, approach, operating context and Qatar positioning |
+| ● | Five service lines | Trading, sourcing, coffee and tea, produce and dates, events and consultancy |
+| ● | Individual service pages | Dedicated SEO pages with scoped calls to action |
+| ● | Mobile navigation | Collapsible navigation and touch-friendly enquiry actions |
+| ● | Professional photography | Responsive remote photography with automatic AVIF/WebP optimization |
+
+## 2. Lead generation & enquiries
+
+| Status | Capability | Functional detail |
+|---|---|---|
+| ● | Multi-purpose enquiry form | General, quotation, supplier, event, consultancy and Knowcents intake |
+| ● | Department routing | Enquiry type determines the operational destination in Django |
+| ● | WhatsApp connection | Persistent floating action and contact-form-adjacent route |
+| ● | Quotation journey | Bulk pricing calls to action throughout service and catalogue experiences |
+| ● | Event booking enquiry | Dedicated route and classified intake |
+| ● | Consultation request | Classified advisory intake |
+| ● | Supplier registration | Dedicated registration intent routed to sourcing/procurement |
+| ● | Contact details and map | Clickable telephone/email and embedded Doha, Qatar map |
+
+## 3. Digital commerce platform
+
+| Status | Capability | Functional detail |
+|---|---|---|
+| ● | Wholesale catalogue | Coffee, tea, produce and dates in filterable product cards |
+| ● | Customer account entry | Branded sign-in UI connected to an authentication API |
+| ● | Order tracking entry | Reference-based status lookup interface |
+| ● | Business portals | Customer, supplier and tracking pathways |
+| ● | Core commerce data model | Categories, products, customer accounts, pricing and orders |
+| ◐ | Product publishing workflow | Add and update content through the Django admin; richer CMS workflows planned |
+| ● | Operational enquiry management | Modern staff workspace for search, department assignment, notes and workflow status |
+| ● | Admin notifications | Live operational alerts for new enquiries, customer requests, suppliers and fulfilment |
+| ● | Customer account approvals | Approve, reject and classify customer accounts from the operations dashboard |
+| ● | Product and price management | Staff product publishing and customer-specific pricing workflows |
+| ● | Supplier and booking management | Review suppliers and move event/consultation requests through clear statuses |
+| ● | Order operations | Change fulfilment status, update tracking references and publish progress notes |
+| ● | Staff authentication | Session-based staff login, private route configuration and password changes |
+| ◐ | Detailed audit reporting | Core updated timestamps and status changes available; downloadable audit reports can follow |
+| ◐ | Customer-specific pricing | Data and UI foundation included; production policies require customer verification |
+| ○ | Online order checkout | Full commercial checkout and fulfilment workflow |
+| ○ | Payment gateway | Qatari payment gateway after compliance and legal sign-off |
+| ○ | ERP / inventory integration | Connector after source ERP and master-data mapping are selected |
+
+## 4. Search, analytics & trust
+
+| Status | Capability | Functional detail |
+|---|---|---|
+| ● | Qatar-focused metadata | Titles, descriptions, Open Graph data and Qatar market keywords |
+| ● | Structured business data | Organization schema with Qatar service area |
+| ● | Sitemap and robots | Generated Next.js sitemap and crawler directives |
+| ● | Privacy and terms | Bilingual policy surfaces |
+| ◐ | Google Analytics | Environment-driven GA4 integration, awaiting measurement ID |
+| ◐ | Google Search Console | DNS/HTML ownership verification required after domain publication |
+| ◐ | Production contact data | Replace sample telephone, WhatsApp, map pin and legal addresses |
+| ○ | Campaign landing pages | UTM-aware campaigns and conversion attribution |
+
+## 5. Platform architecture
+
+| Layer | Current implementation | Scale path |
+|---|---|---|
+| Frontend | Next.js App Router, React, TypeScript | Cloud Run container or Cloud Storage/CDN strategy |
+| Backend | Django JSON API and administration | Cloud Run with MySQL Cloud SQL |
+| Development data | SQLite | `DATABASE_URL`-ready MySQL configuration |
+| Images | Next Image optimization, AVIF/WebP | Google Cloud CDN |
+| Language | Client locale with persistent RTL | Optional server content negotiation / i18n routes |
+| Secrets | Environment variables | GCP Secret Manager |
+| Operations | Local runbooks and tests | Cloud Build, Cloud Run, uptime checks and backups |
+
+## 6. Release checklist
+
+### Before first public release
+
+- [ ] Confirm official business details, service descriptions, products and prices
+- [ ] Set real email, phone, WhatsApp, office pin and Google Maps business listing
+- [ ] Configure production domain, TLS and `NEXT_PUBLIC_SITE_URL`
+- [ ] Change `NEXT_PUBLIC_ADMIN_ROUTE` to the final private workspace route
+- [ ] Create named staff accounts and verify least-privilege access
+- [ ] Configure GA4 and verify Google Search Console
+- [ ] Run accessibility pass on Arabic RTL and keyboard navigation
+- [ ] Complete mobile browser tests at 320, 375, 768 and 1024 px
+- [ ] Configure rate limiting, WAF / bot protection and outbound email delivery
+- [ ] Provision MySQL, migrations, backups and secret rotation
+- [ ] Legal review of privacy, terms, lead retention and commercial policies
+- [ ] End-to-end submission, admin assignment, order reference and login tests
+- [ ] Test every operational queue, approval action, notification and status transition
+
+### Future releases
+
+- [ ] Customer self-service ordering and saved baskets
+- [ ] Payment and invoicing
+- [ ] Inventory, ERP and supplier synchronization
+- [ ] Booking calendars and availability
+- [ ] Arabic transactional emails and notifications
+- [ ] Knowcents product landing page and app handoff
+
