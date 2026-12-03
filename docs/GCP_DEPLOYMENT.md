@@ -11,6 +11,9 @@ when the website is idle. Set a budget and review the pricing calculator before
 creating them. The steps below create real, public infrastructure only when
 you run them; none has been created by this repository.
 
+For the consolidated copy/paste command sequence, see
+[Deployment Guide Commands](./DEPLOYMENT_GUIDE_COMMANDS.md).
+
 ## 1. Create a Google Cloud project
 
 1. Sign in to the [Google Cloud Console](https://console.cloud.google.com/).
