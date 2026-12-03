@@ -6,8 +6,8 @@ A bilingual digital business platform for a Qatar-based diversified company span
 
 - **Frontend:** Next.js 15, React 19 and TypeScript
 - **Backend:** Django
-- **Development database:** PostgreSQL, with a separate SQLite fallback if unavailable at startup
-- **Production database path:** PostgreSQL via `DATABASE_URL`
+- **Development database:** MySQL, with a separate SQLite fallback if unavailable at startup
+- **Production database path:** MySQL via `DATABASE_URL`
 - **Target hosting:** Google Cloud Platform
 
 ## Quick start
@@ -59,7 +59,7 @@ Replace all `.env.example` placeholders before publishing. Production must confi
 - Official company phone, WhatsApp number, email and map pin
 - `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_GA_ID`
 - Django `SECRET_KEY`, trusted domains, CORS/CSRF origins and allowed hosts
-- A PostgreSQL `DATABASE_URL` and automated backups
+- A MySQL `DATABASE_URL` and automated backups
 - Google Search Console domain verification
 
 See the release and deployment checklists in [PROJECT_FEATURES.md](./PROJECT_FEATURES.md).
