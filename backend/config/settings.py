@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "apps.enquiries",
     "apps.bookings",
     "apps.orders",
+    "apps.preorders",
 ]
 
 MIDDLEWARE = [
@@ -148,6 +149,19 @@ USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+GS_BUCKET_NAME = os.getenv("GS_BUCKET_NAME", "")
+if GS_BUCKET_NAME:
+    STORAGES = {
+        "default": {
+            "BACKEND": "storages.backends.gcloud.GoogleCloudStorage",
+            "OPTIONS": {"bucket_name": GS_BUCKET_NAME},
+        },
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 CODESPACES_FRONTEND_ORIGIN = (

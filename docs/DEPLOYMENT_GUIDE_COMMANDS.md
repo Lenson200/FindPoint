@@ -384,6 +384,8 @@ pathMatchers:
     - /api/v1/*
     - /admin
     - /admin/*
+    - /preorders
+    - /preorders/*
     - /static
     - /static/*
     service: https://www.googleapis.com/compute/v1/projects/findpoint-516520/global/backendServices/findpoint-api-backend
@@ -585,4 +587,177 @@ Common corrected errors:
   the runtime service account.
 - HTTP `400`: add the request hostname to `DJANGO_ALLOWED_HOSTS`.
 - HTTP `500` after a successful connection: run the migration job.
+
+For the pre-order application, create a private Cloud Storage bucket before
+enabling production uploads:
+
+```bash
+UPLOAD_BUCKET=findpoint-preorder-uploads-findpoint-516520
+
+gcloud storage buckets create "gs://$UPLOAD_BUCKET" \
+  --project=findpoint-516520 \
+  --location=me-central1 \
+  --uniform-bucket-level-access
+
+gcloud storage buckets add-iam-policy-binding "gs://$UPLOAD_BUCKET" \
+  --member="serviceAccount:findpoint-runner@findpoint-516520.iam.gserviceaccount.com" \
+  --role="roles/storage.objectAdmin"
+
+gcloud iam service-accounts add-iam-policy-binding \
+  findpoint-runner@findpoint-516520.iam.gserviceaccount.com \
+  --project=findpoint-516520 \
+  --member="serviceAccount:findpoint-runner@findpoint-516520.iam.gserviceaccount.com" \
+  --role="roles/iam.serviceAccountTokenCreator"
+```
+
+## 12. Current Cloud Shell release procedure
+
+Use this complete sequence for the staff login, password reset, staff
+registration and approval release. It uses Cloud Build for both images, unique
+image tags and the exact frontend build values required for the private
+operations route.
+
+Run each section from Cloud Shell. Stop immediately if any command fails.
+
+### Prepare the latest source
+
+```bash
+set -euo pipefail
+
+cd ~/FindPoint
+git pull --ff-only origin main
+
+gcloud config set project findpoint-516520
+gcloud config set run/region me-central1
+
+grep -n "New staff? Request access" \
+  frontend/src/app/operations/view.tsx
+grep -n "ops/register/" backend/api/urls.py
+```
+
+### Build and deploy the backend
+
+```bash
+BACKEND_TAG="staff-release-$(date +%Y%m%d-%H%M%S)"
+BACKEND_IMAGE="me-central1-docker.pkg.dev/findpoint-516520/findpoint/backend:${BACKEND_TAG}"
+
+gcloud builds submit backend \
+  --project=findpoint-516520 \
+  --tag="$BACKEND_IMAGE"
+
+gcloud run deploy findpoint-api \
+  --project=findpoint-516520 \
+  --region=me-central1 \
+  --image="$BACKEND_IMAGE" \
+  --port=8000 \
+  --service-account=findpoint-runner@findpoint-516520.iam.gserviceaccount.com \
+  --add-cloudsql-instances=findpoint-516520:me-central1:findpoint1 \
+  --update-env-vars="^|^DJANGO_DEBUG=false|DJANGO_ALLOWED_HOSTS=www.findpointco.com,findpoint-api-64556029925.me-central1.run.app|CORS_ALLOWED_ORIGINS=https://www.findpointco.com|CSRF_TRUSTED_ORIGINS=https://www.findpointco.com|DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend|DJANGO_EMAIL_HOST=smtp.gmail.com|DJANGO_EMAIL_PORT=587|DJANGO_EMAIL_HOST_USER=Findpointcotrading@gmail.com|DJANGO_EMAIL_USE_TLS=true|DJANGO_DEFAULT_FROM_EMAIL=FindPoint Operations <Findpointcotrading@gmail.com>|STAFF_PASSWORD_RESET_URL=https://www.findpointco.com/findpoint-ops-744111c5934cd4da99504b2b|GS_BUCKET_NAME=findpoint-preorder-uploads-findpoint-516520" \
+  --update-secrets="DJANGO_SECRET_KEY=findpoint-django-secret:latest,DATABASE_URL=findpoint-database-url:latest,DJANGO_EMAIL_HOST_PASSWORD=findpoint-smtp-password:latest" \
+  --allow-unauthenticated
+```
+
+### Run database migrations
+
+```bash
+gcloud run jobs update findpoint-migrate \
+  --project=findpoint-516520 \
+  --region=me-central1 \
+  --image="$BACKEND_IMAGE"
+
+gcloud run jobs execute findpoint-migrate \
+  --project=findpoint-516520 \
+  --region=me-central1 \
+  --wait
+```
+
+### Build the frontend with Cloud Build
+
+This version of the procedure writes the Cloud Build configuration to a file
+instead of using `--config=-`, which is not supported by some Cloud Shell
+`gcloud` versions.
+
+```bash
+FRONTEND_TAG="staff-release-$(date +%Y%m%d-%H%M%S)"
+FRONTEND_IMAGE="me-central1-docker.pkg.dev/findpoint-516520/findpoint/frontend:${FRONTEND_TAG}"
+
+cat > cloudbuild-frontend.yaml <<EOF
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --no-cache
+      - --build-arg
+      - NEXT_PUBLIC_API_URL=https://www.findpointco.com/api/v1
+      - --build-arg
+      - NEXT_PUBLIC_SITE_URL=https://www.findpointco.com
+      - --build-arg
+      - NEXT_PUBLIC_WHATSAPP_NUMBER=97450419367
+      - --build-arg
+      - NEXT_PUBLIC_ADMIN_ROUTE=/findpoint-ops-744111c5934cd4da99504b2b
+      - -t
+      - ${FRONTEND_IMAGE}
+      - .
+images:
+  - ${FRONTEND_IMAGE}
+EOF
+
+gcloud builds submit frontend \
+  --project=findpoint-516520 \
+  --config=cloudbuild-frontend.yaml
+```
+
+### Deploy the frontend
+
+```bash
+gcloud run deploy findpoint-web \
+  --project=findpoint-516520 \
+  --region=me-central1 \
+  --image="$FRONTEND_IMAGE" \
+  --port=3000 \
+  --allow-unauthenticated
+
+rm cloudbuild-frontend.yaml
+```
+
+### Verify both releases
+
+```bash
+echo "Backend image:"
+gcloud run services describe findpoint-api \
+  --project=findpoint-516520 \
+  --region=me-central1 \
+  --format='value(spec.template.spec.containers[0].image)'
+
+echo "Frontend image:"
+gcloud run services describe findpoint-web \
+  --project=findpoint-516520 \
+  --region=me-central1 \
+  --format='value(spec.template.spec.containers[0].image)'
+
+curl -sS -X POST \
+  -H 'Content-Type: application/json' \
+  -d '{}' \
+  https://www.findpointco.com/api/v1/ops/register/
+
+curl -sS \
+  https://www.findpointco.com/findpoint-ops-744111c5934cd4da99504b2b |
+grep -o 'New staff? Request access'
+
+curl -I \
+  https://www.findpointco.com/preorders/
+```
+
+Expected results:
+
+- The registration API returns `400` with validation details, not `404`.
+- The portal HTML contains `New staff? Request access`.
+- Staff registration accepts only `@findpointco.com` addresses.
+- New staff accounts remain inactive until a superuser approves them from
+  **Settings & access > Pending staff requests**.
+- `/preorders/` returns `200` after `/preorders` and `/preorders/*` are routed
+  to the backend service in the load balancer.
+
+Use `Ctrl+Shift+R` in the browser after deployment to clear cached frontend
+assets.
 

@@ -145,6 +145,7 @@ export function OperationsApp() {
       <div className="ops-brand"><ShieldCheck size={29} /><div><strong>Find Point</strong><span>Operations</span></div><button onClick={() => setMobileNav(false)}><X /></button></div>
       <nav>
         {sections.map(({ id, label, icon: Icon }) => <button key={id} className={active === id ? "active" : ""} onClick={() => { setActive(id); setMobileNav(false); }}><Icon size={19} />{label}</button>)}
+        <a className="ops-external-nav" href="/preorders/operations/"><PackageCheck size={19} />Weekly pre-orders</a>
       </nav>
       <div className="ops-sidebar-footer">
         <button onClick={() => { setActive("settings"); setMobileNav(false); }} className={active === "settings" ? "active" : ""}><Settings size={19} />Settings</button>
@@ -304,7 +305,7 @@ function Overview({ onNavigate }: { onNavigate: (section: Section) => void }) {
       <section className="ops-panel"><header><div><p className="ops-kicker">Priority queue</p><h2>Needs attention</h2></div><button onClick={() => onNavigate("enquiries")}>View enquiries</button></header>
         {data?.notifications.length ? <div className="ops-activity-list">{data.notifications.slice(0, 6).map((item) => <button key={item.id} onClick={() => onNavigate(sectionForNotification(item.type))}><span className={`activity-dot ${item.type}`}/><div><strong>{item.title}</strong><p>{item.message}</p></div><small>{new Date(item.created_at).toLocaleDateString()}</small></button>)}</div> : <div className="ops-empty"><Check/><strong>Everything is up to date</strong><p>New enquiries and requests will appear here.</p></div>}
       </section>
-      <section className="ops-panel ops-quick"><header><div><p className="ops-kicker">Shortcuts</p><h2>Quick actions</h2></div></header><button onClick={() => onNavigate("products")}><Boxes/><div><strong>Add a product</strong><span>Publish a catalogue item</span></div></button><button onClick={() => onNavigate("customers")}><Users/><div><strong>Approve customers</strong><span>Review account requests</span></div></button><button onClick={() => onNavigate("bookings")}><CalendarDays/><div><strong>Confirm a booking</strong><span>Manage events and appointments</span></div></button><button onClick={() => onNavigate("orders")}><PackageCheck/><div><strong>Update an order</strong><span>Publish fulfilment progress</span></div></button></section>
+      <section className="ops-panel ops-quick"><header><div><p className="ops-kicker">Shortcuts</p><h2>Quick actions</h2></div></header><a href="/preorders/operations/"><PackageCheck/><div><strong>Weekly pre-orders</strong><span>Manage shipment capacity and quotations</span></div></a><button onClick={() => onNavigate("products")}><Boxes/><div><strong>Add a product</strong><span>Publish a catalogue item</span></div></button><button onClick={() => onNavigate("customers")}><Users/><div><strong>Approve customers</strong><span>Review account requests</span></div></button><button onClick={() => onNavigate("bookings")}><CalendarDays/><div><strong>Confirm a booking</strong><span>Manage events and appointments</span></div></button><button onClick={() => onNavigate("orders")}><PackageCheck/><div><strong>Update an order</strong><span>Publish fulfilment progress</span></div></button></section>
     </div>
     </>}
   </>;

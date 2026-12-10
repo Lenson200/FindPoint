@@ -208,7 +208,8 @@ The custom staff workspace is then available at
    (NEG) for each Cloud Run service, in the same region as the service, and a
    backend service for each NEG.
 3. Configure the host `www.findpointco.com` and route `/api/v1` and
-   `/api/v1/*`, `/admin` and `/admin/*`, and `/static/*` to the backend.
+   `/api/v1/*`, `/admin` and `/admin/*`, `/preorders` and `/preorders/*`,
+   and `/static/*` to the backend.
    Route all other paths, including `/api/client-errors`, to the frontend.
 4. Configure an HTTPS frontend on port 443 using the reserved IP and a
    Google-managed certificate for `www.findpointco.com`. Configure HTTP port
@@ -272,4 +273,8 @@ and [sitemap guidance](https://developers.google.com/search/docs/crawling-indexi
 4. Enquiries are stored and assigned a routing address; that does not by itself
    send email. Configure and test a separate notification mechanism if needed.
 5. Uploaded media needs persistent storage such as Cloud Storage; Cloud Run's
-   container filesystem is not persistent.
+   container filesystem is not persistent. Create a private bucket for
+   pre-order acceptance evidence, grant the backend runtime service account
+   object access, and set `GS_BUCKET_NAME` on `findpoint-api`. The application
+   then stores signed quotations and PO/LPO uploads with
+   `GoogleCloudStorage`.

@@ -46,6 +46,11 @@
 | ● | Supplier and booking management | Review suppliers and move event/consultation requests through clear statuses |
 | ● | Order operations | Change fulfilment status, update tracking references and publish progress notes |
 | ● | Staff authentication | Session-based staff login, private route configuration and password changes |
+| ● | Weekly B2B produce pre-orders | Guest mobile ordering before weekly origin shipments, account-linked history, full-box and exact-weight policies |
+| ● | Shipment capacity control | Planned, reserved and unallocated weekly product quantities with editable selling and purchase prices |
+| ● | Automated quotation workflow | Branded PDF quotations, 24/48-hour expiry, shipment deadlines, signed/PO/LPO/digital acceptance and audit trail |
+| ● | Credit and receivables control | Default QAR 1,000 credit profiles, Net 7/Net 15 approval, outstanding checks, invoices and payment receipts |
+| ● | Shipment operations | Order confirmations, supplier consolidation, shipment tracking, delivery notes and commercial reporting |
 | ◐ | Detailed audit reporting | Core updated timestamps and status changes available; downloadable audit reports can follow |
 | ◐ | Customer-specific pricing | Data and UI foundation included; production policies require customer verification |
 | ○ | Online order checkout | Full commercial checkout and fulfilment workflow |
@@ -85,6 +90,9 @@
 - [ ] Set real email, phone, WhatsApp, office pin and Google Maps business listing
 - [ ] Configure production domain, TLS and `NEXT_PUBLIC_SITE_URL`
 - [x] Change `NEXT_PUBLIC_ADMIN_ROUTE` to the final private workspace route
+- [ ] Create the private pre-order upload bucket and grant `findpoint-runner` storage access
+- [ ] Update the external load balancer with `/preorders` and `/preorders/*`
+- [ ] Configure initial weekly shipment products, source prices, box specifications and capacities
 - [ ] Create named staff accounts and verify least-privilege access
 - [ ] Configure GA4 and verify Google Search Console
 - [ ] Run accessibility pass on Arabic RTL and keyboard navigation
