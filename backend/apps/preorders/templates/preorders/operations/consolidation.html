@@ -1,0 +1,6 @@
+{% extends "preorders/base.html" %}
+{% block content %}{% include "preorders/operations/_nav.html" %}
+<section class="page-intro"><p class="eyebrow">{{ shipment.code }}</p><h1>Supplier purchase consolidation</h1><p>Confirmed customer demand grouped by product. Use this list to prepare the supplier purchase order.</p><a class="button" href="{% url 'preorders:operations-supplier-po' shipment.id %}">Download supplier PO PDF</a></section>
+<section class="panel table-wrap"><table><thead><tr><th>Product</th><th>Box specification</th><th>Total boxes</th><th>Total kg</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.product__name }}</td><td>{{ row.product__box_weight_kg|floatformat:2 }} kg</td><td>{{ row.boxes }}</td><td>{{ row.quantity|floatformat:2 }} kg</td></tr>{% empty %}<tr><td colspan="4">No confirmed orders for this shipment.</td></tr>{% endfor %}</tbody></table></section>
+{% endblock %}
+

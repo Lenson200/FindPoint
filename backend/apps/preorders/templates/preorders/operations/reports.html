@@ -1,0 +1,6 @@
+{% extends "preorders/base.html" %}
+{% block content %}{% include "preorders/operations/_nav.html" %}
+<section class="page-intro"><p class="eyebrow">Commercial performance</p><h1>Sales and receivables report</h1><p>Confirmed order revenue, cash collected and remaining receivables.</p></section>
+<div class="metric-grid three"><article><span>QAR {{ sales|floatformat:2 }}</span><p>Invoiced sales</p></article><article><span>QAR {{ paid|floatformat:2 }}</span><p>Payments received</p></article><article><span>QAR {{ outstanding|floatformat:2 }}</span><p>Outstanding receivables</p></article></div>
+<section class="panel table-wrap"><table><thead><tr><th>Product</th><th>Boxes</th><th>Quantity kg</th><th>Sales QAR</th><th>Purchase cost QAR</th><th>Margin QAR</th></tr></thead><tbody>{% for product in products %}<tr><td>{{ product.product }}</td><td>{{ product.boxes }}</td><td>{{ product.quantity|floatformat:2 }}</td><td>{{ product.revenue|floatformat:2 }}</td><td>{{ product.cost|floatformat:2 }}</td><td>{{ product.margin|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="6">No confirmed sales yet.</td></tr>{% endfor %}</tbody></table></section>
+{% endblock %}

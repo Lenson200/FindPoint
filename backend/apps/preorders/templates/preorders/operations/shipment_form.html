@@ -1,0 +1,8 @@
+{% extends "preorders/base.html" %}
+{% block content %}{% include "preorders/operations/_nav.html" %}
+<section class="page-intro"><p class="eyebrow">Weekly shipment planning</p><h1>{% if shipment %}Edit shipment{% else %}Create shipment week{% endif %}</h1></section>
+<div class="split-layout">
+<section class="panel"><form method="post" class="admin-form">{% csrf_token %}{{ form.as_p }}<button class="button" type="submit">Save shipment</button></form></section>
+<section class="panel"><div class="section-heading"><h2>Shipment weeks</h2></div>{% for item in shipments %}<article class="list-row"><div><strong>{{ item.code }}</strong><small>{{ item.name }} · {{ item.get_status_display }}</small></div><a href="{% url 'preorders:operations-capacity' item.id %}">Capacity</a><a href="{% url 'preorders:operations-shipment' item.id %}">Edit</a></article>{% empty %}<div class="empty"><p>No shipment weeks configured.</p></div>{% endfor %}</section></div>
+{% endblock %}
+

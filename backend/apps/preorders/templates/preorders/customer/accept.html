@@ -1,0 +1,19 @@
+{% extends "preorders/base.html" %}
+{% block content %}
+<section class="page-intro"><p class="eyebrow">Secure acceptance</p><h1>Accept quotation {{ quotation.reference }}</h1><p>Total QAR {{ quotation.total_qar|floatformat:2 }} · Valid until {{ quotation.expires_at|date:"d M Y, H:i" }}</p></section>
+<form method="post" enctype="multipart/form-data" class="panel acceptance-form">
+  {% csrf_token %}
+  <p>{{ quotation.terms_snapshot }}</p>
+  {{ form.non_field_errors }}
+  <div class="form-grid">
+    <label class="wide">{{ form.method.label }}{{ form.method }}{{ form.method.errors }}</label>
+    <label>{{ form.accepted_name.label }}{{ form.accepted_name }}{{ form.accepted_name.errors }}</label>
+    <label>{{ form.designation.label }}{{ form.designation }}{{ form.designation.errors }}</label>
+    <label class="wide">{{ form.company_name.label }}{{ form.company_name }}{{ form.company_name.errors }}</label>
+    <label class="wide">{{ form.document.label }}{{ form.document }}<small>Required for signed quotation and PO/LPO methods. PDF, JPG or PNG.</small>{{ form.document.errors }}</label>
+  </div>
+  <label class="confirm"><input type="checkbox" name="confirm_terms" required> I confirm that I accept the quantities, specifications, prices, delivery and commercial terms in quotation version {{ quotation.version }}.</label>
+  <button class="button" type="submit">Submit acceptance</button>
+</form>
+{% endblock %}
+

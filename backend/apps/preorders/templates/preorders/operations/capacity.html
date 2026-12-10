@@ -1,0 +1,12 @@
+{% extends "preorders/base.html" %}
+{% block content %}{% include "preorders/operations/_nav.html" %}
+<section class="page-intro"><p class="eyebrow">{{ shipment.code }}</p><h1>Weekly capacity and selling prices</h1><p>Only confirmed orders consume reserved quantity. Set zero to hide a product from this shipment.</p></section>
+<form method="post" class="panel">
+{% csrf_token %}<div class="table-wrap"><table><thead><tr><th>Product</th><th>Box spec</th><th>Planned kg</th><th>Selling QAR/kg</th><th>Reserved kg</th><th>Available kg</th></tr></thead><tbody>
+{% for product, capacity in rows %}
+<tr><td><strong>{{ product.name }}</strong><small>{{ product.sku }}</small></td><td>{{ product.box_weight_kg|floatformat:2 }} kg</td><td><input type="number" step="0.01" min="0" name="planned_{{ product.id }}" value="{{ capacity.planned_kg|default_if_none:0 }}"></td><td><input type="number" step="0.01" min="0" name="price_{{ product.id }}" value="{{ capacity.price_per_kg|default_if_none:product.selling_price_qar_per_kg }}"></td><td>{{ capacity.reserved_kg|default_if_none:0|floatformat:2 }}</td><td>{{ capacity.remaining_kg|default_if_none:0|floatformat:2 }}</td></tr>
+{% endfor %}
+</tbody></table></div><div class="action-row"><button class="button" type="submit">Save weekly capacity</button><a class="button secondary" href="{% url 'preorders:operations-consolidation' shipment.id %}">Open consolidation</a></div>
+</form>
+{% endblock %}
+

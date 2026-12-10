@@ -1,0 +1,9 @@
+{% extends "preorders/base.html" %}
+{% block content %}
+<section class="page-intro"><p class="eyebrow">Customer account</p><h1>Previous quotations and orders</h1></section>
+<section class="panel table-wrap"><table><thead><tr><th>Quotation</th><th>Shipment</th><th>Total</th><th>Status</th><th>Created</th><th></th></tr></thead><tbody>
+{% for quotation in quotations %}<tr><td>{{ quotation.reference }}</td><td>{{ quotation.shipment.name }}</td><td>QAR {{ quotation.total_qar|floatformat:2 }}</td><td><span class="status">{{ quotation.get_status_display }}</span></td><td>{{ quotation.created_at|date:"d M Y" }}</td><td><a href="{% url 'preorders:quotation' quotation.reference quotation.access_token %}">View</a></td></tr>
+{% empty %}<tr><td colspan="6">No quotations have been linked to this account yet.</td></tr>{% endfor %}
+</tbody></table></section>
+{% endblock %}
+

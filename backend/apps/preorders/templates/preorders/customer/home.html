@@ -1,0 +1,35 @@
+{% extends "preorders/base.html" %}
+{% block content %}
+<section class="hero">
+  <div>
+    <p class="eyebrow">B2B fresh-produce pre-orders</p>
+    <h1>Order before the shipment. Receive with confidence.</h1>
+    <p>Tell us what your business needs, review the exact box conversion, receive a quotation, and confirm without creating an account.</p>
+  </div>
+  <a class="button secondary" href="/account">Returning customer? Open account</a>
+</section>
+<section class="panel">
+  <div class="section-heading">
+    <div><p class="eyebrow">Open shipment windows</p><h2>Choose your weekly shipment</h2></div>
+  </div>
+  {% for shipment in shipments %}
+    <article class="shipment-card">
+      <div><span class="status open">Open</span><h3>{{ shipment.name }}</h3><p>{{ shipment.origin_country }} · {{ shipment.code }}</p></div>
+      <dl>
+        <div><dt>Order deadline</dt><dd>{{ shipment.order_deadline|date:"d M Y, H:i" }}</dd></div>
+        <div><dt>Estimated arrival</dt><dd>{{ shipment.estimated_arrival_date|date:"d M Y" }}</dd></div>
+        <div><dt>Delivery estimate</dt><dd>{{ shipment.estimated_delivery_date|date:"d M Y" }}</dd></div>
+      </dl>
+      <a class="button" href="{% url 'preorders:start' shipment.id %}">Request quotation</a>
+    </article>
+  {% empty %}
+    <div class="empty"><h3>No shipment is open right now.</h3><p>Please return when the next FindPoint weekly order window opens.</p></div>
+  {% endfor %}
+</section>
+<section class="steps">
+  <article><b>1</b><h3>Choose produce</h3><p>Order by kilograms or predefined full boxes.</p></article>
+  <article><b>2</b><h3>Review conversion</h3><p>Approve any difference between requested and actual weight.</p></article>
+  <article><b>3</b><h3>Receive quotation</h3><p>Download the PDF immediately and accept securely.</p></article>
+</section>
+{% endblock %}
+

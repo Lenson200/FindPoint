@@ -1,0 +1,41 @@
+{% extends "preorders/base.html" %}
+{% block content %}
+<section class="page-intro">
+  <p class="eyebrow">{{ shipment.code }} · {{ shipment.origin_country }}</p>
+  <h1>Request a quotation</h1>
+  <p>Deadline: {{ shipment.order_deadline|date:"d M Y, H:i" }} · Estimated delivery {{ shipment.estimated_delivery_date|date:"d M Y" }}</p>
+</section>
+{% if errors %}<div class="form-errors">{% for error in errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+{% if details.non_field_errors %}<div class="form-errors">{{ details.non_field_errors }}</div>{% endif %}
+<form method="post" class="order-form">
+  {% csrf_token %}
+  <section class="panel">
+    <div class="section-heading"><div><p class="eyebrow">1. Produce requirements</p><h2>Select products and quantities</h2></div></div>
+    <div class="product-grid">
+      {% for capacity in capacities %}
+      <article class="product-card">
+        <span class="product-code">{{ capacity.product.sku }}</span>
+        <h3>{{ capacity.product.name }}</h3>
+        <p>{{ capacity.product.box_weight_kg|floatformat:2 }} kg per box · QAR {{ capacity.price_per_kg|floatformat:2 }}/kg</p>
+        <p class="availability">{{ capacity.remaining_kg|floatformat:2 }} kg available</p>
+        <label>Requested quantity (kg)<input type="number" name="quantity_{{ capacity.id }}" min="0.01" step="0.01" inputmode="decimal"></label>
+        <label>Ordering policy<select name="policy_{{ capacity.id }}">
+          <option value="full_box">Round up to full boxes and pay actual rounded weight</option>
+          <option value="exact_weight">Pay requested packed weight; no quantity adjustment</option>
+        </select></label>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="panel">
+    <div class="section-heading"><div><p class="eyebrow">2. Business and delivery details</p><h2>Who is ordering?</h2></div></div>
+    <div class="form-grid">
+      {% for field in details %}
+        <label{% if field.name == "delivery_address" %} class="wide"{% endif %}>{{ field.label }}{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</label>
+      {% endfor %}
+    </div>
+  </section>
+  <div class="sticky-action"><span>You will review box rounding and the calculated amount next.</span><button class="button" type="submit">Review quantities &amp; terms</button></div>
+</form>
+{% endblock %}
+

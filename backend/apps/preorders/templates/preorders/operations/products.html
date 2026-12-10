@@ -1,0 +1,10 @@
+{% extends "preorders/base.html" %}
+{% block content %}{% include "preorders/operations/_nav.html" %}
+<section class="page-intro"><p class="eyebrow">Source of truth</p><h1>Product specifications and pricing</h1><p>These packaging specifications are used for every quotation and box conversion.</p></section>
+<div class="split-layout">
+<section class="panel"><div class="section-heading"><h2>{% if form.instance.pk %}Edit product{% else %}Add product{% endif %}</h2></div><form method="post" class="admin-form">{% csrf_token %}{{ form.as_p }}<button class="button" type="submit">Save product</button></form></section>
+<section class="panel table-wrap"><table><thead><tr><th>Product</th><th>Box</th><th>Purchase USD/kg</th><th>Selling QAR/kg</th><th>Status</th><th></th></tr></thead><tbody>
+{% for product in products %}<tr><td><strong>{{ product.name }}</strong><small>{{ product.sku }}</small></td><td>{{ product.box_weight_kg|floatformat:2 }} kg</td><td>{{ product.purchase_price_usd_per_kg|floatformat:2 }}</td><td>{{ product.selling_price_qar_per_kg|floatformat:2 }}</td><td>{{ product.is_active|yesno:"Active,Inactive" }}</td><td><a href="{% url 'preorders:operations-product' product.id %}">Edit</a></td></tr>{% endfor %}
+</tbody></table></section></div>
+{% endblock %}
+

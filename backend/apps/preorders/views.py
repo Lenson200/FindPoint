@@ -1,0 +1,560 @@
+from decimal import Decimal, InvalidOperation
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required, user_passes_test
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Q, Sum
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+
+from .forms import AcceptanceForm, ProductForm, QuotationDetailsForm, ShipmentForm
+from .models import (
+    CustomerCredit,
+    Invoice,
+    Payment,
+    ProduceProduct,
+    Quotation,
+    QuotationAcceptance,
+    QuotationLine,
+    SalesOrder,
+    ShipmentEvent,
+    ShipmentWeek,
+    WeeklyCapacity,
+)
+from .pdf import (
+    delivery_note_pdf,
+    invoice_pdf,
+    quotation_pdf,
+    sales_order_pdf,
+    supplier_purchase_pdf,
+)
+from .services import (
+    accept_quotation,
+    calculate_line,
+    confirm_quotation,
+    issue_quotation,
+)
+from .emails import send_quotation
+
+
+def staff_only(user):
+    return user.is_authenticated and (user.is_staff or user.is_superuser)
+
+
+def home(request):
+    open_weeks = ShipmentWeek.objects.filter(
+        status=ShipmentWeek.Status.OPEN,
+        order_deadline__gt=timezone.now(),
+    ).prefetch_related("capacities__product")
+    return render(
+        request,
+        "preorders/customer/home.html",
+        {"shipments": open_weeks, "account": request.user if request.user.is_authenticated else None},
+    )
+
+
+def start_quotation(request, shipment_id):
+    shipment = get_object_or_404(ShipmentWeek, pk=shipment_id)
+    capacities = shipment.capacities.filter(
+        is_enabled=True, product__is_active=True
+    ).select_related("product")
+    if not shipment.is_accepting_orders or not capacities.exists():
+        messages.error(request, "This shipment is not currently accepting pre-orders.")
+        return redirect("preorders:home")
+    details = QuotationDetailsForm(request.POST or None)
+    errors = []
+    calculated = []
+    if request.method == "POST":
+        for capacity in capacities:
+            raw = request.POST.get(f"quantity_{capacity.pk}", "").strip()
+            policy = request.POST.get(
+                f"policy_{capacity.pk}", "full_box"
+            )
+            if not raw:
+                continue
+            try:
+                calculated.append(calculate_line(capacity, raw, policy))
+            except (InvalidOperation, ValidationError) as error:
+                errors.append(str(error))
+        if not calculated:
+            errors.append("Add a quantity for at least one product.")
+        if details.is_valid() and not errors:
+            data = details.cleaned_data
+            try:
+                with transaction.atomic():
+                    quotation = Quotation.objects.create(
+                        user=request.user if request.user.is_authenticated else None,
+                        shipment=shipment,
+                        company_name=data["company_name"],
+                        contact_name=data["contact_name"],
+                        contact_email=data["customer_email"],
+                        customer_email=data["customer_email"],
+                        phone=data["phone"],
+                        delivery_address=data["delivery_address"],
+                        delivery_option=data["delivery_option"],
+                        delivery_window=data["delivery_window"],
+                        payment_terms=data["payment_terms"],
+                    )
+                    CustomerCredit.objects.get_or_create(
+                        email=data["customer_email"].lower(),
+                        defaults={
+                            "user": request.user if request.user.is_authenticated else None,
+                            "company_name": data["company_name"],
+                            "credit_limit_qar": Decimal("1000.00"),
+                            "allowed_terms": "cod",
+                            "is_approved": False,
+                        },
+                    )
+                    QuotationLine.objects.bulk_create(
+                        [QuotationLine(quotation=quotation, **line) for line in calculated]
+                    )
+                return redirect(
+                    "preorders:quotation",
+                    quotation.reference,
+                    quotation.access_token,
+                )
+            except ValidationError as error:
+                errors.append(str(error))
+    return render(
+        request,
+        "preorders/customer/start.html",
+        {
+            "shipment": shipment,
+            "capacities": capacities,
+            "details": details,
+            "errors": errors,
+        },
+    )
+
+
+def quotation_detail(request, reference, token):
+    quotation = get_object_or_404(
+        Quotation.objects.select_related("shipment").prefetch_related(
+            "lines__product", "acceptance"
+        ),
+        reference=reference,
+        access_token=token,
+    )
+    quotation.expire_if_needed()
+    return render(
+        request,
+        "preorders/customer/quotation.html",
+        {"quotation": quotation, "is_expired": quotation.is_expired},
+    )
+
+
+def quotation_download(request, reference, token):
+    quotation = get_object_or_404(
+        Quotation.objects.select_related("shipment").prefetch_related("lines__product"),
+        reference=reference,
+        access_token=token,
+    )
+    if quotation.status == Quotation.Status.DRAFT or not quotation.issued_at:
+        return HttpResponse("Quotation is not available.", status=409)
+    response = HttpResponse(quotation_pdf(quotation), content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{quotation.reference}.pdf"'
+    return response
+
+
+def issue_quotation_view(request, reference, token):
+    if request.method != "POST":
+        return redirect("preorders:quotation", reference, token)
+    quotation = get_object_or_404(
+        Quotation.objects.select_related("shipment").prefetch_related("lines__product"),
+        reference=reference,
+        access_token=token,
+    )
+    if request.POST.get("approve_rounding") != "on":
+        messages.error(request, "Approve the displayed rounding and quantities first.")
+        return redirect("preorders:quotation", reference, token)
+    try:
+        issue_quotation(quotation)
+        send_quotation(request, quotation)
+        messages.success(request, "Quotation generated and sent to your email address.")
+    except ValidationError as error:
+        messages.error(request, str(error))
+    return redirect("preorders:quotation", quotation.reference, quotation.access_token)
+
+
+def accept_quotation_view(request, reference, token):
+    quotation = get_object_or_404(Quotation, reference=reference, access_token=token)
+    form = AcceptanceForm(request.POST or None, request.FILES or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                accept_quotation(quotation)
+                data = form.cleaned_data
+                QuotationAcceptance.objects.create(
+                    quotation=quotation,
+                    method=data["method"],
+                    accepted_name=data["accepted_name"],
+                    designation=data["designation"],
+                    company_name=data["company_name"],
+                    accepted_terms=quotation.terms_snapshot,
+                    quotation_version=quotation.version,
+                    document=data.get("document"),
+                    ip_address=request.META.get("REMOTE_ADDR"),
+                    user_agent=request.META.get("HTTP_USER_AGENT", "")[:500],
+                )
+            messages.success(
+                request,
+                "Your acceptance was received. FindPoint will validate and confirm the order.",
+            )
+            return redirect(
+                "preorders:quotation", quotation.reference, quotation.access_token
+            )
+        except ValidationError as error:
+            form.add_error(None, str(error))
+    return render(
+        request,
+        "preorders/customer/accept.html",
+        {"quotation": quotation, "form": form},
+    )
+
+
+@login_required(login_url="/account")
+def quotation_history(request):
+    Quotation.objects.filter(
+        customer_email__iexact=request.user.email, user__isnull=True
+    ).update(user=request.user)
+    quotations = Quotation.objects.filter(
+        Q(user=request.user) | Q(customer_email__iexact=request.user.email)
+    ).select_related("shipment")
+    return render(
+        request, "preorders/customer/history.html", {"quotations": quotations}
+    )
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def operations_dashboard(request):
+    active_shipments = ShipmentWeek.objects.exclude(
+        status__in=(ShipmentWeek.Status.COMPLETED,)
+    )
+    pending = Quotation.objects.filter(status=Quotation.Status.ACCEPTED).select_related(
+        "shipment"
+    )
+    issued = Quotation.objects.filter(status=Quotation.Status.ISSUED).count()
+    orders = SalesOrder.objects.exclude(status=SalesOrder.Status.CANCELLED)
+    return render(
+        request,
+        "preorders/operations/dashboard.html",
+        {
+            "active_shipments": active_shipments,
+            "pending_quotations": pending[:20],
+            "counts": {
+                "open_shipments": active_shipments.filter(status=ShipmentWeek.Status.OPEN).count(),
+                "pending_quotes": pending.count(),
+                "issued_quotes": issued,
+                "active_orders": orders.exclude(status=SalesOrder.Status.DELIVERED).count(),
+            },
+        },
+    )
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def shipment_management(request, shipment_id=None):
+    shipment = (
+        get_object_or_404(ShipmentWeek, pk=shipment_id) if shipment_id else None
+    )
+    form = ShipmentForm(request.POST or None, instance=shipment)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Shipment week saved.")
+        return redirect("preorders:operations-dashboard")
+    return render(
+        request,
+        "preorders/operations/shipment_form.html",
+        {"form": form, "shipment": shipment, "shipments": ShipmentWeek.objects.all()},
+    )
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def capacity_management(request, shipment_id):
+    shipment = get_object_or_404(
+        ShipmentWeek.objects.prefetch_related("capacities__product"), pk=shipment_id
+    )
+    if request.method == "POST":
+        errors = []
+        for product in ProduceProduct.objects.filter(is_active=True):
+            try:
+                planned = Decimal(request.POST.get(f"planned_{product.pk}", "0") or "0")
+                price = Decimal(
+                    request.POST.get(f"price_{product.pk}") or product.selling_price_qar_per_kg
+                )
+            except InvalidOperation:
+                errors.append("Enter valid capacity and price values.")
+                continue
+            if planned < 0 or price < 0:
+                errors.append("Capacity and price cannot be negative.")
+                continue
+            capacity, _ = WeeklyCapacity.objects.get_or_create(
+                shipment=shipment, product=product, defaults={"planned_kg": planned}
+            )
+            if planned < capacity.reserved_kg:
+                errors.append(
+                    f"{product.name} cannot be reduced below {capacity.reserved_kg} kg already reserved."
+                )
+                continue
+            capacity.planned_kg = planned
+            capacity.selling_price_qar_per_kg = price
+            capacity.is_enabled = planned > 0
+            capacity.save()
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+        else:
+            messages.success(request, "Weekly capacities and selling prices updated.")
+            return redirect("preorders:operations-capacity", shipment_id)
+    capacities = {
+        capacity.product_id: capacity
+        for capacity in shipment.capacities.select_related("product")
+    }
+    rows = [
+        (product, capacities.get(product.pk))
+        for product in ProduceProduct.objects.filter(is_active=True)
+    ]
+    return render(
+        request,
+        "preorders/operations/capacity.html",
+        {"shipment": shipment, "rows": rows},
+    )
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def product_management(request, product_id=None):
+    product = (
+        get_object_or_404(ProduceProduct, pk=product_id) if product_id else None
+    )
+    form = ProductForm(request.POST or None, instance=product)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Pre-order product saved.")
+        return redirect("preorders:operations-products")
+    return render(
+        request,
+        "preorders/operations/products.html",
+        {"form": form, "products": ProduceProduct.objects.all()},
+    )
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def quotation_queue(request):
+    quotations = Quotation.objects.select_related("shipment", "sales_order").prefetch_related(
+        "acceptance"
+    )
+    return render(
+        request,
+        "preorders/operations/quotations.html",
+        {"quotations": quotations},
+    )
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def quotation_review(request, quotation_id):
+    quotation = get_object_or_404(
+        Quotation.objects.select_related("shipment")
+        .prefetch_related("lines__product", "acceptance")
+        .select_related("sales_order"),
+        pk=quotation_id,
+    )
+    if request.method == "POST":
+        try:
+            confirm_quotation(quotation, request.user)
+            messages.success(request, "Order confirmed and weekly capacity reserved.")
+            return redirect("preorders:operations-quotations")
+        except ValidationError as error:
+            messages.error(request, str(error))
+    return render(
+        request,
+        "preorders/operations/quotation_review.html",
+        {"quotation": quotation},
+    )
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def consolidation(request, shipment_id):
+    shipment = get_object_or_404(ShipmentWeek, pk=shipment_id)
+    rows = (
+        SalesOrderItem.objects.filter(
+            order__quotation__shipment=shipment,
+            order__quotation__status=Quotation.Status.CONFIRMED,
+        )
+        .exclude(order__status=SalesOrder.Status.CANCELLED)
+        .values("product__name", "product__box_weight_kg")
+        .annotate(quantity=Sum("actual_quantity_kg"), boxes=Sum("boxes"))
+        .order_by("product__name")
+    )
+    return render(
+        request,
+        "preorders/operations/consolidation.html",
+        {"shipment": shipment, "rows": rows},
+    )
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def supplier_purchase_download(request, shipment_id):
+    shipment = get_object_or_404(ShipmentWeek, pk=shipment_id)
+    response = HttpResponse(supplier_purchase_pdf(shipment), content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="supplier-po-{shipment.code}.pdf"'
+    return response
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def sales_order_download(request, order_id):
+    order = get_object_or_404(
+        SalesOrder.objects.select_related("quotation__shipment"), pk=order_id
+    )
+    response = HttpResponse(sales_order_pdf(order), content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{order.reference}.pdf"'
+    return response
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def delivery_note_download(request, order_id):
+    order = get_object_or_404(
+        SalesOrder.objects.select_related("quotation__shipment"), pk=order_id
+    )
+    response = HttpResponse(delivery_note_pdf(order), content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="delivery-note-{order.reference}.pdf"'
+    return response
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def invoice_download(request, invoice_id):
+    invoice = get_object_or_404(
+        Invoice.objects.select_related("quotation__shipment"), pk=invoice_id
+    )
+    response = HttpResponse(invoice_pdf(invoice), content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{invoice.reference}.pdf"'
+    return response
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def order_tracking(request, order_id):
+    order = get_object_or_404(
+        SalesOrder.objects.select_related("quotation"), pk=order_id
+    )
+    if request.method == "POST":
+        status = request.POST.get("status")
+        description = request.POST.get("description", "").strip()
+        if status in SalesOrder.Status.values and description:
+            order.status = status
+            order.save(update_fields=["status", "updated_at"])
+            ShipmentEvent.objects.create(
+                order=order,
+                status=status,
+                description=description,
+                location=request.POST.get("location", "").strip(),
+            )
+            messages.success(request, "Shipment update recorded.")
+            return redirect("preorders:operations-order", order_id)
+        messages.error(request, "Select a valid status and enter an update description.")
+    return render(
+        request,
+        "preorders/operations/order.html",
+        {"order": order},
+    )
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def credit_management(request):
+    if request.method == "POST":
+        customer, _ = CustomerCredit.objects.get_or_create(
+            email=request.POST["email"].strip().lower(),
+            defaults={"company_name": request.POST.get("company_name", "")},
+        )
+        customer.company_name = request.POST.get("company_name", customer.company_name)
+        customer.credit_limit_qar = Decimal(request.POST.get("credit_limit_qar", "1000") or "1000")
+        customer.allowed_terms = ",".join(request.POST.getlist("allowed_terms"))
+        customer.is_approved = request.POST.get("is_approved") == "on"
+        customer.save()
+        messages.success(request, "Customer credit terms saved.")
+        return redirect("preorders:operations-credit")
+    return render(
+        request,
+        "preorders/operations/credit.html",
+        {"customers": CustomerCredit.objects.all()},
+    )
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def payment_management(request, invoice_id):
+    invoice = get_object_or_404(Invoice.objects.select_related("quotation"), pk=invoice_id)
+    if request.method == "POST":
+        amount = Decimal(request.POST.get("amount_qar", "0"))
+        if not 0 < amount <= invoice.balance_due_qar:
+            messages.error(request, "Payment must not exceed the outstanding balance.")
+        else:
+            Payment.objects.create(
+                invoice=invoice,
+                method=request.POST.get("method", invoice.quotation.payment_terms),
+                amount_qar=amount,
+                transaction_reference=request.POST.get("transaction_reference", ""),
+                receipt_number=request.POST.get("receipt_number", ""),
+                paid_at=timezone.now(),
+                status=Payment.Status.PAID,
+                recorded_by=request.user,
+                notes=request.POST.get("notes", ""),
+            )
+            invoice.balance_due_qar -= amount
+            if invoice.balance_due_qar <= 0:
+                invoice.status = Invoice.Status.PAID
+            invoice.save(update_fields=["balance_due_qar", "status", "updated_at"])
+            messages.success(request, "Payment recorded.")
+            return redirect("preorders:operations-payment", invoice_id)
+    return render(
+        request,
+        "preorders/operations/payment.html",
+        {"invoice": invoice, "payment_choices": Quotation.PaymentTerms.choices},
+    )
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def invoice_list(request):
+    return render(
+        request,
+        "preorders/operations/invoices.html",
+        {"invoices": Invoice.objects.select_related("quotation__shipment").all()},
+    )
+
+
+@user_passes_test(staff_only, login_url="/admin/login/")
+def reports(request):
+    product_totals = {}
+    items = (
+        SalesOrderItem.objects.exclude(order__status=SalesOrder.Status.CANCELLED)
+        .select_related("product", "order__quotation__shipment")
+    )
+    for item in items:
+        row = product_totals.setdefault(
+            item.product.name,
+            {"product": item.product.name, "quantity": Decimal("0"), "boxes": 0, "revenue": Decimal("0"), "cost": Decimal("0")},
+        )
+        row["quantity"] += item.actual_quantity_kg
+        row["boxes"] += item.boxes
+        row["revenue"] += item.line_total_qar
+        row["cost"] += (
+            item.actual_quantity_kg
+            * item.product.purchase_price_usd_per_kg
+            * item.order.quotation.shipment.usd_to_qar_rate
+        )
+    products = sorted(product_totals.values(), key=lambda row: row["revenue"], reverse=True)
+    for row in products:
+        row["margin"] = row["revenue"] - row["cost"]
+    invoices = Invoice.objects.exclude(status=Invoice.Status.CANCELLED)
+    totals = invoices.aggregate(total=Sum("total_qar"), outstanding=Sum("balance_due_qar"))
+    return render(
+        request,
+        "preorders/operations/reports.html",
+        {
+            "products": products,
+            "sales": totals["total"] or Decimal("0"),
+            "outstanding": totals["outstanding"] or Decimal("0"),
+            "paid": (totals["total"] or Decimal("0"))
+            - (totals["outstanding"] or Decimal("0")),
+        },
+    )
+

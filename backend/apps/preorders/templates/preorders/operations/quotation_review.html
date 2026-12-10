@@ -1,0 +1,11 @@
+{% extends "preorders/base.html" %}
+{% block content %}{% include "preorders/operations/_nav.html" %}
+<section class="page-intro"><p class="eyebrow">{{ quotation.reference }}</p><h1>{{ quotation.company_name }}</h1><p>{{ quotation.get_status_display }} · {{ quotation.shipment.name }}</p></section>
+<div class="split-layout">
+<section class="panel table-wrap"><table><thead><tr><th>Product</th><th>Requested</th><th>Actual</th><th>Boxes</th><th>Amount</th></tr></thead><tbody>{% for line in quotation.lines.all %}<tr><td>{{ line.product.name }}</td><td>{{ line.requested_quantity_kg }} kg</td><td>{{ line.actual_quantity_kg }} kg</td><td>{{ line.boxes }}</td><td>QAR {{ line.line_total_qar }}</td></tr>{% endfor %}</tbody><tfoot><tr><th colspan="4">Total</th><td>QAR {{ quotation.total_qar|floatformat:2 }}</td></tr></tfoot></table></section>
+<section class="panel admin-summary"><p class="eyebrow">Customer & acceptance</p><h2>{{ quotation.contact_name }}</h2><p>{{ quotation.customer_email }}<br>{{ quotation.phone }}</p><p>{{ quotation.delivery_address }}</p><hr>{% if quotation.acceptance %}<p><strong>{{ quotation.acceptance.get_method_display }}</strong></p><p>{{ quotation.acceptance.accepted_name }} · {{ quotation.acceptance.designation }}</p><p>Accepted {{ quotation.acceptance.accepted_at|date:"d M Y, H:i" }}</p>{% if quotation.acceptance.document %}<a href="{{ quotation.acceptance.document.url }}">Download accepted document</a>{% endif %}{% else %}<p>No acceptance has been submitted.</p>{% endif %}</section>
+</div>
+{% if quotation.status == "accepted" %}<form method="post" class="approval-box">{% csrf_token %}<label><input type="checkbox" required> I have validated the customer evidence, commercial terms and current shipment capacity.</label><button class="button" type="submit">Confirm sales order & reserve capacity</button></form>{% endif %}
+{% if quotation.sales_order %}<div class="action-row"><a class="button" href="{% url 'preorders:operations-order' quotation.sales_order.id %}">Open sales order</a></div>{% endif %}
+{% endblock %}
+

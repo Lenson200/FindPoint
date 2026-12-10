@@ -1,0 +1,6 @@
+{% extends "preorders/base.html" %}
+{% block content %}{% include "preorders/operations/_nav.html" %}
+<section class="page-intro"><p class="eyebrow">Receivables</p><h1>Invoices and payments</h1></section>
+<section class="panel table-wrap"><table><thead><tr><th>Invoice</th><th>Customer</th><th>Due</th><th>Total</th><th>Balance</th><th>Status</th><th></th></tr></thead><tbody>{% for invoice in invoices %}<tr><td>{{ invoice.reference }}</td><td>{{ invoice.quotation.company_name }}</td><td>{{ invoice.due_date|date:"d M Y" }}</td><td>QAR {{ invoice.total_qar }}</td><td>QAR {{ invoice.balance_due_qar }}</td><td>{{ invoice.get_status_display }}</td><td><a href="{% url 'preorders:operations-payment' invoice.id %}">Record payment</a></td></tr>{% empty %}<tr><td colspan="7">No invoices generated yet.</td></tr>{% endfor %}</tbody></table></section>
+{% endblock %}
+

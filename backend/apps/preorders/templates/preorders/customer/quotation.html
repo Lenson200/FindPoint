@@ -1,0 +1,39 @@
+{% extends "preorders/base.html" %}
+{% block content %}
+<section class="page-intro">
+  <p class="eyebrow">Quotation {{ quotation.reference }}</p>
+  <h1>{% if quotation.status == "draft" %}Review box conversion{% else %}Your shipment quotation{% endif %}</h1>
+  <p>{{ quotation.shipment.name }} · {{ quotation.company_name }}</p>
+  <span class="status">{{ quotation.get_status_display }}</span>
+</section>
+{% if quotation.status == "draft" %}
+<section class="panel warning-panel">
+  <h2>Approve the calculated quantities</h2>
+  <p>Full-box lines have been rounded up. Exact-weight lines retain the requested packed weight without adjustment.</p>
+</section>
+{% endif %}
+<section class="panel">
+  <div class="table-wrap"><table><thead><tr><th>Product</th><th>Requested</th><th>Policy</th><th>Boxes</th><th>Actual</th><th>Unit</th><th>Amount</th></tr></thead>
+  <tbody>{% for line in quotation.lines.all %}<tr><td><strong>{{ line.product.name }}</strong><small>{{ line.box_weight_kg|floatformat:2 }} kg box</small></td><td>{{ line.requested_quantity_kg|floatformat:2 }} kg</td><td>{{ line.get_ordering_policy_display }}{% if line.rounding_difference_kg %}<small class="rounding">+{{ line.rounding_difference_kg|floatformat:2 }} kg rounded</small>{% endif %}</td><td>{{ line.boxes }}</td><td>{{ line.actual_quantity_kg|floatformat:2 }} kg</td><td>QAR {{ line.unit_price_qar_per_kg|floatformat:2 }}</td><td>QAR {{ line.line_total_qar|floatformat:2 }}</td></tr>{% endfor %}</tbody>
+  <tfoot><tr><th colspan="6">Delivery</th><td>QAR {{ quotation.delivery_charge_qar|floatformat:2 }}</td></tr><tr><th colspan="6">Total</th><td><strong>QAR {{ quotation.total_qar|floatformat:2 }}</strong></td></tr></tfoot></table></div>
+</section>
+<section class="detail-grid">
+  <article class="panel"><p class="eyebrow">Delivery</p><h3>{{ quotation.get_delivery_option_display }}</h3><p>{{ quotation.delivery_address }}</p><small>{{ quotation.delivery_window|default:"No specific time window selected" }}</small></article>
+  <article class="panel"><p class="eyebrow">Commercial terms</p><h3>{{ quotation.get_payment_terms_display }}</h3><p>Estimated delivery {{ quotation.shipment.estimated_delivery_date|date:"d M Y" }}</p>{% if quotation.expires_at %}<small>Valid until {{ quotation.expires_at|date:"d M Y, H:i" }}</small>{% endif %}</article>
+</section>
+{% if quotation.status == "draft" %}
+<form method="post" action="{% url 'preorders:issue' quotation.reference quotation.access_token %}" class="approval-box">
+  {% csrf_token %}<label><input type="checkbox" name="approve_rounding" required> I approve the actual quantities, packaging conversion and displayed commercial amount.</label><button class="button" type="submit">Generate quotation PDF</button>
+</form>
+{% elif quotation.status == "issued" and not quotation.is_expired %}
+<div class="action-row"><a class="button secondary" href="{% url 'preorders:quotation-pdf' quotation.reference quotation.access_token %}">Download quotation PDF</a><a class="button" href="{% url 'preorders:accept' quotation.reference quotation.access_token %}">Accept quotation</a></div>
+{% elif quotation.status == "accepted" and not quotation.is_expired %}
+<div class="action-row"><a class="button secondary" href="{% url 'preorders:quotation-pdf' quotation.reference quotation.access_token %}">Download quotation PDF</a></div>
+<section class="panel success-panel"><h2>Acceptance received</h2><p>FindPoint is validating the order and available shipment capacity. Your sales order will be confirmed here.</p></section>
+{% elif quotation.sales_order %}
+<section class="panel success-panel"><p class="eyebrow">Sales order</p><h2>{{ quotation.sales_order.reference }}</h2><p>{{ quotation.sales_order.get_status_display }}</p></section>
+{% elif quotation.is_expired or quotation.status == "expired" %}
+<section class="panel warning-panel"><h2>This quotation has expired.</h2><p>Start a new quotation for the current shipment to receive updated pricing and capacity.</p><a class="button" href="{% url 'preorders:home' %}">Request a new quotation</a></section>
+{% endif %}
+{% endblock %}
+

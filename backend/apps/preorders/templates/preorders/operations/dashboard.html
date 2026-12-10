@@ -1,0 +1,14 @@
+{% extends "preorders/base.html" %}
+{% block title %}Pre-order Operations{% endblock %}
+{% block content %}
+{% include "preorders/operations/_nav.html" %}
+<section class="page-intro"><p class="eyebrow">Weekly shipment control</p><h1>Pre-order operations</h1><p>Capacity, quotations, confirmations, consolidation and fulfilment in one view.</p></section>
+<div class="metric-grid"><article><span>{{ counts.open_shipments }}</span><p>Open shipments</p></article><article><span>{{ counts.pending_quotes }}</span><p>Accepted orders awaiting confirmation</p></article><article><span>{{ counts.issued_quotes }}</span><p>Open quotations</p></article><article><span>{{ counts.active_orders }}</span><p>Active sales orders</p></article></div>
+<section class="panel">
+  <div class="section-heading"><div><p class="eyebrow">Active shipment weeks</p><h2>Capacity and deadlines</h2></div><a class="button" href="{% url 'preorders:operations-shipment-new' %}">+ New shipment week</a></div>
+  {% for shipment in active_shipments %}<article class="shipment-card"><div><span class="status">{{ shipment.get_status_display }}</span><h3>{{ shipment.name }}</h3><p>{{ shipment.code }} · {{ shipment.origin_country }}</p></div><dl><div><dt>Deadline</dt><dd>{{ shipment.order_deadline|date:"d M Y, H:i" }}</dd></div><div><dt>Delivery</dt><dd>{{ shipment.estimated_delivery_date|date:"d M Y" }}</dd></div></dl><div class="inline-actions"><a href="{% url 'preorders:operations-capacity' shipment.id %}">Capacity</a><a href="{% url 'preorders:operations-consolidation' shipment.id %}">Supplier consolidation</a><a href="{% url 'preorders:operations-shipment' shipment.id %}">Edit</a></div></article>{% empty %}<div class="empty"><p>No active shipment weeks.</p></div>{% endfor %}
+</section>
+<section class="panel"><div class="section-heading"><div><p class="eyebrow">Customer acceptance received</p><h2>Approval queue</h2></div><a href="{% url 'preorders:operations-quotations' %}">View all</a></div>
+{% for quotation in pending_quotations %}<article class="list-row"><div><strong>{{ quotation.reference }}</strong><small>{{ quotation.company_name }} · {{ quotation.shipment.code }}</small></div><span>QAR {{ quotation.total_qar|floatformat:2 }}</span><a class="button" href="{% url 'preorders:operations-quotation' quotation.id %}">Review</a></article>{% empty %}<div class="empty"><p>No accepted quotations are waiting.</p></div>{% endfor %}</section>
+{% endblock %}
+

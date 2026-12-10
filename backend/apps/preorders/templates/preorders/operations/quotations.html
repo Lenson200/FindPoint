@@ -1,0 +1,8 @@
+{% extends "preorders/base.html" %}
+{% block content %}{% include "preorders/operations/_nav.html" %}
+<section class="page-intro"><p class="eyebrow">Customer demand</p><h1>Quotations and sales orders</h1></section>
+<section class="panel table-wrap"><table><thead><tr><th>Reference</th><th>Customer</th><th>Shipment</th><th>Total</th><th>Status</th><th>Expiry</th><th></th></tr></thead><tbody>
+{% for quotation in quotations %}<tr><td><strong>{{ quotation.reference }}</strong>{% if quotation.sales_order %}<small>{{ quotation.sales_order.reference }}</small>{% endif %}</td><td>{{ quotation.company_name }}<small>{{ quotation.customer_email }}</small></td><td>{{ quotation.shipment.code }}</td><td>QAR {{ quotation.total_qar|floatformat:2 }}</td><td><span class="status">{{ quotation.get_status_display }}</span></td><td>{{ quotation.expires_at|date:"d M, H:i"|default:"—" }}</td><td><a href="{% url 'preorders:operations-quotation' quotation.id %}">Review</a></td></tr>{% empty %}<tr><td colspan="7">No quotations yet.</td></tr>{% endfor %}
+</tbody></table></section>
+{% endblock %}
+
