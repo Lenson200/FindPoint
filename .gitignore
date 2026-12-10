@@ -1,0 +1,13 @@
+.env
+.env.local
+__pycache__/
+*.py[cod]
+*.sqlite3
+.next/
+node_modules/
+dist/
+coverage/
+.DS_Store
+frontend/.next/
+backend/staticfiles/
+

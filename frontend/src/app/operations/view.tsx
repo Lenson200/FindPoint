@@ -171,7 +171,7 @@ export function OperationsApp() {
 function StaffLogin({ error: initialError, onSuccess }: { error: string; onSuccess: (user: StaffUser) => void }) {
   const [error, setError] = useState(initialError);
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<"login" | "reset">("login");
+  const [mode, setMode] = useState<"login" | "register" | "reset">("login");
   const [notice, setNotice] = useState("");
   const [resetLink, setResetLink] = useState<{ uid: string; token: string } | null>(null);
   useEffect(() => {
@@ -199,6 +199,18 @@ function StaffLogin({ error: initialError, onSuccess }: { error: string; onSucce
       setError(reason instanceof Error ? reason.message : "Could not request a password reset.");
     } finally { setBusy(false); }
   }
+  async function register(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    const form = event.currentTarget;
+    try {
+      const values = Object.fromEntries(new FormData(form));
+      const response = await opsMutation<{ detail: string }>("/register/", "POST", values);
+      setNotice(response.detail);
+      form.reset();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not submit your staff request.");
+    } finally { setBusy(false); }
+  }
   async function confirmReset(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError("");
     try {
@@ -216,8 +228,8 @@ function StaffLogin({ error: initialError, onSuccess }: { error: string; onSucce
   }
   return <main className="ops-login"><div className="ops-login-brand"><ShieldCheck /><span>Find Point<br />Operations</span></div><section>
     <p className="ops-kicker">Private staff workspace</p>
-    <h1>{resetLink ? "Choose a new password." : mode === "reset" ? "Reset your password." : "Welcome back."}</h1>
-    <p>{resetLink ? "Set a strong replacement password for your staff account." : mode === "reset" ? "Enter your staff email and we will send a one-time reset link if the account exists." : "Use your authorised staff account to manage the Find Point digital business platform."}</p>
+    <h1>{resetLink ? "Choose a new password." : mode === "reset" ? "Reset your password." : mode === "register" ? "Request staff access." : "Welcome back."}</h1>
+    <p>{resetLink ? "Set a strong replacement password for your staff account." : mode === "reset" ? "Enter your staff email and we will send a one-time reset link if the account exists." : mode === "register" ? "Registration is limited to approved @findpointco.com staff email addresses. An administrator must approve your account before sign in." : "Use your authorised staff account to manage the Find Point digital business platform."}</p>
     {resetLink ? <form onSubmit={confirmReset}>
       <label>New password<input name="new_password" type="password" autoComplete="new-password" minLength={8} required /></label>
       {notice && <div className="ops-success">{notice}</div>}{error && <div className="ops-alert">{error}</div>}
@@ -227,8 +239,17 @@ function StaffLogin({ error: initialError, onSuccess }: { error: string; onSucce
       {notice && <div className="ops-success">{notice}</div>}{error && <div className="ops-alert">{error}</div>}
       <button className="ops-primary" disabled={busy}>{busy ? <LoaderCircle className="spin" size={18} /> : <ShieldCheck size={18} />}Send reset link</button>
       <button className="ops-login-link" type="button" onClick={() => { setMode("login"); setError(""); setNotice(""); }}>Back to sign in</button>
+    </form> : mode === "register" ? <form onSubmit={register}>
+      <label>Company email<input name="email" type="email" autoComplete="email" pattern=".+@findpointco\.com" title="Use your @findpointco.com email address" required /></label>
+      <label>Username<input name="username" autoComplete="username" required /></label>
+      <div className="ops-login-name-grid"><label>First name<input name="first_name" autoComplete="given-name" required /></label><label>Last name<input name="last_name" autoComplete="family-name" required /></label></div>
+      <label>Password<input name="password" type="password" autoComplete="new-password" minLength={8} required /></label>
+      {notice && <div className="ops-success">{notice}</div>}{error && <div className="ops-alert">{error}</div>}
+      <button className="ops-primary" disabled={busy}>{busy ? <LoaderCircle className="spin" size={18} /> : <ShieldCheck size={18} />}Request staff access</button>
+      <button className="ops-login-link" type="button" onClick={() => { setMode("login"); setError(""); setNotice(""); }}>Already approved? Sign in</button>
     </form> : <form onSubmit={login}><label>Username or email<input name="username" autoComplete="username" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
       {notice && <div className="ops-success">{notice}</div>}{error && <div className="ops-alert">{error}</div>}<button className="ops-primary" disabled={busy}>{busy ? <LoaderCircle className="spin" size={18} /> : <ShieldCheck size={18} />}Secure sign in</button>
+      <button className="ops-login-link" type="button" onClick={() => { setMode("register"); setError(""); setNotice(""); }}>New staff? Request access</button>
       <button className="ops-login-link" type="button" onClick={() => { setMode("reset"); setError(""); setNotice(""); }}>Forgot password?</button>
     </form>}
     <small>Access is logged. Contact a Find Point administrator if you cannot sign in.</small>
@@ -497,5 +518,27 @@ function SettingsPage({ user, notify }: { user: StaffUser; notify:(message:strin
   const [staffBusy, setStaffBusy] = useState(false);
   async function save(event:React.FormEvent<HTMLFormElement>){event.preventDefault();const values=Object.fromEntries(new FormData(event.currentTarget));try{await opsMutation("/password/","POST",values);notify("Password changed successfully.");setShow(false);}catch(reason){alert(reason instanceof Error?reason.message:"Could not change password.");}}
   async function createStaff(event:React.FormEvent<HTMLFormElement>){event.preventDefault();setStaffBusy(true);setStaffError("");try{await opsMutation("/staff/","POST",Object.fromEntries(new FormData(event.currentTarget)));notify("Staff account created successfully.");setShowStaff(false);}catch(reason){setStaffError(reason instanceof Error?reason.message:"Could not create the staff account.");}finally{setStaffBusy(false);}}
-  return <><div className="ops-page-title"><div><p className="ops-kicker">Workspace configuration</p><h1>Settings & access</h1><span>Manage secure access details and view operational configuration.</span></div>{user.is_superuser && <button className="ops-primary" onClick={()=>setShowStaff(true)}>+ Add staff account</button>}</div><div className="ops-settings-grid"><section className="ops-panel"><header><div><p className="ops-kicker">Signed-in account</p><h2>{user.name || user.username}</h2></div><ShieldCheck color="var(--ops-blue)"/></header><div className="ops-settings-details"><span>Email<strong>{user.email || "Not configured"}</strong></span><span>Role<strong>{user.is_superuser ? "Administrator" : "Staff"}</strong></span><span>Private route<strong>{process.env.NEXT_PUBLIC_ADMIN_ROUTE || "/findpoint-ops-744111c5934cd4da99504b2b"}</strong></span></div><button className="ops-secondary" onClick={()=>setShow(true)}>Change password</button></section><section className="ops-panel"><header><div><p className="ops-kicker">Security note</p><h2>Private does not mean passwordless</h2></div></header><p>The operations route is configurable, but a staff username and password are always required. Only administrators can create staff accounts; passwords are never stored or accepted in a page URL.</p><div className="ops-callout"><ShieldCheck/><span>Use named staff accounts, enable HTTPS and remove access promptly when employment or responsibilities change.</span></div></section></div>{show&&<Modal title="Change password" onClose={()=>setShow(false)}><form className="ops-form" onSubmit={save}><Field label="Current password" name="current_password" defaultValue="" type="password" required/><Field label="New password" name="new_password" defaultValue="" type="password" required/><footer><button type="button" onClick={()=>setShow(false)}>Cancel</button><button className="ops-primary">Update password</button></footer></form></Modal>}{showStaff&&<Modal title="Create staff account" onClose={()=>setShowStaff(false)}><form className="ops-form" onSubmit={createStaff}><div className="ops-form-grid"><Field label="Username" name="username" defaultValue="" required/><Field label="Staff email" name="email" defaultValue="" type="email" required/><Field label="First name" name="first_name" defaultValue=""/><Field label="Last name" name="last_name" defaultValue=""/></div><Field label="Initial password" name="password" defaultValue="" type="password" required/><p className="ops-form-note">Share the initial password securely and ask the staff member to change it after signing in.</p>{staffError&&<div className="ops-alert">{staffError}</div>}<footer><button type="button" onClick={()=>setShowStaff(false)}>Cancel</button><button className="ops-primary" disabled={staffBusy}>{staffBusy?"Creating...":"Create account"}</button></footer></form></Modal>}</>;
+  return <><div className="ops-page-title"><div><p className="ops-kicker">Workspace configuration</p><h1>Settings & access</h1><span>Manage secure access details and view operational configuration.</span></div>{user.is_superuser && <button className="ops-primary" onClick={()=>setShowStaff(true)}>+ Add staff account</button>}</div><div className="ops-settings-grid"><section className="ops-panel"><header><div><p className="ops-kicker">Signed-in account</p><h2>{user.name || user.username}</h2></div><ShieldCheck color="var(--ops-blue)"/></header><div className="ops-settings-details"><span>Email<strong>{user.email || "Not configured"}</strong></span><span>Role<strong>{user.is_superuser ? "Administrator" : "Staff"}</strong></span><span>Private route<strong>{process.env.NEXT_PUBLIC_ADMIN_ROUTE || "/findpoint-ops-744111c5934cd4da99504b2b"}</strong></span></div><button className="ops-secondary" onClick={()=>setShow(true)}>Change password</button></section><section className="ops-panel"><header><div><p className="ops-kicker">Security note</p><h2>Private does not mean passwordless</h2></div></header><p>The operations route is configurable, but a staff username and password are always required. New registrations are limited to @findpointco.com emails and require administrator approval.</p><div className="ops-callout"><ShieldCheck/><span>Use named staff accounts, enable HTTPS and remove access promptly when employment or responsibilities change.</span></div></section></div>{user.is_superuser && <StaffRequests notify={notify}/>} {show&&<Modal title="Change password" onClose={()=>setShow(false)}><form className="ops-form" onSubmit={save}><Field label="Current password" name="current_password" defaultValue="" type="password" required/><Field label="New password" name="new_password" defaultValue="" type="password" required/><footer><button type="button" onClick={()=>setShow(false)}>Cancel</button><button className="ops-primary">Update password</button></footer></form></Modal>}{showStaff&&<Modal title="Create staff account" onClose={()=>setShowStaff(false)}><form className="ops-form" onSubmit={createStaff}><div className="ops-form-grid"><Field label="Username" name="username" defaultValue="" required/><Field label="Staff email" name="email" defaultValue="" type="email" required/><Field label="First name" name="first_name" defaultValue=""/><Field label="Last name" name="last_name" defaultValue=""/></div><Field label="Initial password" name="password" defaultValue="" type="password" required/><p className="ops-form-note">Share the initial password securely and ask the staff member to change it after signing in.</p>{staffError&&<div className="ops-alert">{staffError}</div>}<footer><button type="button" onClick={()=>setShowStaff(false)}>Cancel</button><button className="ops-primary" disabled={staffBusy}>{staffBusy?"Creating...":"Create account"}</button></footer></form></Modal>}</>;
+}
+
+function StaffRequests({ notify }: { notify: (message: string) => void }) {
+  const [accounts, setAccounts] = useState<Array<StaffUser & { id: number; full_name?: string; is_active: boolean }>>([]);
+  const [busy, setBusy] = useState<number | null>(null);
+  const load = useCallback(() => {
+    opsRequest<{ results: Array<StaffUser & { id: number; full_name?: string; is_active: boolean }> }>("/staff/")
+      .then((response) => setAccounts(response.results.filter((account) => !account.is_active)))
+      .catch((reason) => notify(reason instanceof Error ? reason.message : "Unable to load staff requests."));
+  }, [notify]);
+  useEffect(() => { load(); }, [load]);
+  async function approve(id: number) {
+    setBusy(id);
+    try {
+      await opsMutation(`/staff/${id}/approve/`, "POST", {});
+      notify("Staff account approved.");
+      load();
+    } catch (reason) {
+      notify(reason instanceof Error ? reason.message : "Unable to approve this account.");
+    } finally { setBusy(null); }
+  }
+  return <section className="ops-panel ops-staff-requests"><header><div><p className="ops-kicker">Access control</p><h2>Pending staff requests</h2></div><span>{accounts.length} awaiting approval</span></header>{accounts.length === 0 ? <div className="ops-empty"><Check/><strong>No pending requests</strong><p>New @findpointco.com registrations will appear here.</p></div> : <div>{accounts.map((account) => <div className="ops-staff-request" key={account.id}><span>{(account.full_name || account.username).slice(0, 2).toUpperCase()}</span><div><strong>{account.full_name || account.username}</strong><small>{account.email}</small></div><button className="ops-primary" disabled={busy === account.id} onClick={() => approve(account.id)}>{busy === account.id ? "Approving..." : "Approve account"}</button></div>)}</div>}</section>;
 }

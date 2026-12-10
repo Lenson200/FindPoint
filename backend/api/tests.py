@@ -94,6 +94,59 @@ class OperationsApiTests(TestCase):
         self.assertTrue(new_staff.check_password("Secure-new-staff-password-3"))
         self.assertFalse(new_staff.is_superuser)
 
+    def test_staff_registration_requires_company_email_and_admin_approval(self):
+        rejected_domain = self.client.post(
+            reverse("api:ops-staff-register"),
+            data={
+                "username": "outsider",
+                "email": "person@example.com",
+                "password": "Secure-outside-password-3",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(rejected_domain.status_code, 400)
+        self.assertFalse(User.objects.filter(username="outsider").exists())
+
+        registered = self.client.post(
+            reverse("api:ops-staff-register"),
+            data={
+                "username": "pending.staff",
+                "email": "pending.staff@findpointco.com",
+                "first_name": "Pending",
+                "last_name": "Staff",
+                "password": "Secure-pending-password-3",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(registered.status_code, 201)
+        pending = User.objects.get(username="pending.staff")
+        self.assertTrue(pending.is_staff)
+        self.assertFalse(pending.is_active)
+
+        login = self.client.post(
+            reverse("api:ops-staff-login"),
+            data={
+                "username": "pending.staff",
+                "password": "Secure-pending-password-3",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(login.status_code, 401)
+
+        self.login_staff()
+        forbidden = self.client.post(
+            reverse("api:ops-staff-approve", kwargs={"pk": pending.pk})
+        )
+        self.assertEqual(forbidden.status_code, 403)
+        self.staff.is_superuser = True
+        self.staff.save(update_fields=["is_superuser"])
+        approved = self.client.post(
+            reverse("api:ops-staff-approve", kwargs={"pk": pending.pk})
+        )
+        self.assertEqual(approved.status_code, 200)
+        pending.refresh_from_db()
+        self.assertTrue(pending.is_active)
+
     @override_settings(
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
         STAFF_PASSWORD_RESET_URL="https://www.findpointco.com/operations-private",

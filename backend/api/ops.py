@@ -379,6 +379,53 @@ def staff_login(request):
         return validation_response(error if isinstance(error, ValidationError) else ValidationError(str(error)))
 
 
+@csrf_exempt
+@api_view("POST")
+def staff_register(request):
+    try:
+        data = require_object(json_body(request))
+        allowed = {"username", "email", "first_name", "last_name", "password"}
+        unknown = set(data) - allowed
+        if unknown:
+            raise ValidationError({key: ["Unknown field."] for key in unknown})
+        username = str(data.get("username", "")).strip()
+        email = str(data.get("email", "")).strip().lower()
+        password = data.get("password", "")
+        if not username or not email or not isinstance(password, str) or not password:
+            raise ValidationError({
+                "non_field_errors": ["Username, company email and password are required."]
+            })
+        if not email.endswith("@findpointco.com"):
+            raise ValidationError({
+                "email": ["Use your approved @findpointco.com staff email address."]
+            })
+        if User.objects.filter(username__iexact=username).exists():
+            raise ValidationError({"username": ["This username is already in use."]})
+        if User.objects.filter(email__iexact=email).exists():
+            raise ValidationError({"email": ["This email address is already registered."]})
+        user = User(
+            username=username,
+            email=email,
+            first_name=str(data.get("first_name", "")).strip(),
+            last_name=str(data.get("last_name", "")).strip(),
+            is_staff=True,
+            is_active=False,
+        )
+        validate_password(password, user)
+        user.set_password(password)
+        user.full_clean()
+        user.save()
+        return JsonResponse(
+            {
+                "detail": "Your staff account request was submitted. An administrator must approve it before you can sign in.",
+                "approval_status": "pending",
+            },
+            status=201,
+        )
+    except ValidationError as error:
+        return validation_response(error)
+
+
 @api_view("GET", "POST")
 @require_staff
 def staff_accounts(request):
@@ -422,6 +469,26 @@ def staff_accounts(request):
         return JsonResponse({**user_summary(user), "is_staff": True}, status=201)
     except ValidationError as error:
         return validation_response(error)
+
+
+@api_view("POST")
+@require_staff
+def approve_staff_account(request, pk):
+    if not request.user.is_superuser:
+        return JsonResponse({"detail": "Administrator access required."}, status=403)
+    user = get_object(User, pk)
+    if user is None or not user.is_staff:
+        return JsonResponse({"detail": "Staff account not found."}, status=404)
+    if user.is_active:
+        return JsonResponse({"detail": "This staff account is already active."}, status=400)
+    if not user.email.lower().endswith("@findpointco.com"):
+        return JsonResponse(
+            {"detail": "Only @findpointco.com staff accounts can be approved."},
+            status=400,
+        )
+    user.is_active = True
+    user.save(update_fields=["is_active"])
+    return JsonResponse({**user_summary(user), "is_active": True, "is_staff": True})
 
 
 @api_view("POST")

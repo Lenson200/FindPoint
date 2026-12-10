@@ -30,7 +30,13 @@ urlpatterns = [
     path("ops/auth/login/", ops.staff_login, name="ops-staff-login"),
     path("ops/auth/logout/", ops.staff_logout, name="ops-staff-logout"),
     path("ops/auth/me/", ops.staff_me, name="ops-staff-me"),
+    path("ops/register/", ops.staff_register, name="ops-staff-register"),
     path("ops/staff/", ops.staff_accounts, name="ops-staff-accounts"),
+    path(
+        "ops/staff/<int:pk>/approve/",
+        ops.approve_staff_account,
+        name="ops-staff-approve",
+    ),
     path("ops/login/", ops.staff_login),
     path("ops/logout/", ops.staff_logout),
     path("ops/me/", ops.staff_me),
