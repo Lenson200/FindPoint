@@ -171,16 +171,16 @@ source control or image build arguments.
 
 The `NEXT_PUBLIC_*` values are embedded **when the image is built**, not when
 Cloud Run starts. Pick a private, non-guessable operations route; the route is
-not authentication and staff login remains required. Replace `PRIVATE_OPS_ROUTE`
-with a path beginning with `/`, without a trailing slash. Supply a GA4
-measurement ID separately if you use Analytics.
+not authentication and staff login remains required. This deployment uses
+`/findpoint-ops-744111c5934cd4da99504b2b`. Supply a GA4 measurement ID
+separately if you use Analytics.
 
 ```bash
 docker build frontend \
   --build-arg NEXT_PUBLIC_API_URL=https://www.findpointco.com/api/v1 \
   --build-arg NEXT_PUBLIC_SITE_URL=https://www.findpointco.com \
   --build-arg NEXT_PUBLIC_WHATSAPP_NUMBER=97450419367 \
-  --build-arg NEXT_PUBLIC_ADMIN_ROUTE=PRIVATE_OPS_ROUTE \
+  --build-arg NEXT_PUBLIC_ADMIN_ROUTE=/findpoint-ops-744111c5934cd4da99504b2b \
   --tag me-central1-docker.pkg.dev/findpoint-516520/findpoint/frontend:latest
 docker push me-central1-docker.pkg.dev/findpoint-516520/findpoint/frontend:latest
 gcloud run deploy findpoint-web \
@@ -190,6 +190,9 @@ gcloud run deploy findpoint-web \
 ```
 
 Changing these public values requires rebuilding and redeploying the image.
+The custom staff workspace is then available at
+`https://www.findpointco.com/findpoint-ops-744111c5934cd4da99504b2b`;
+`/operations` remains an internal rewrite destination rather than a public URL.
 
 ## 5. Connect your external DNS to Google Cloud
 

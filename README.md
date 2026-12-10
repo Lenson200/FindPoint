@@ -41,10 +41,12 @@ The API starts at `http://localhost:8000/api/` and Django admin at `http://local
 ## Operations dashboard
 
 The staff-only operations workspace is served at the route set by
-`NEXT_PUBLIC_ADMIN_ROUTE` (development default: `/findpoint-ops`). It always
+`NEXT_PUBLIC_ADMIN_ROUTE`. The production portal is available at
+`https://www.findpointco.com/findpoint-ops-744111c5934cd4da99504b2b`. It always
 requires Django staff credentials and does not place passwords in URLs. Create
 an account with `python manage.py createsuperuser`, or assign the staff flag and
-permissions to an approved employee.
+permissions to an approved employee. Do not use Django Admin as a substitute
+for the custom operations workspace.
 
 ## Project areas
 

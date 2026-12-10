@@ -84,7 +84,7 @@
 - [ ] Confirm official business details, service descriptions, products and prices
 - [ ] Set real email, phone, WhatsApp, office pin and Google Maps business listing
 - [ ] Configure production domain, TLS and `NEXT_PUBLIC_SITE_URL`
-- [ ] Change `NEXT_PUBLIC_ADMIN_ROUTE` to the final private workspace route
+- [x] Change `NEXT_PUBLIC_ADMIN_ROUTE` to the final private workspace route
 - [ ] Create named staff accounts and verify least-privilege access
 - [ ] Configure GA4 and verify Google Search Console
 - [ ] Run accessibility pass on Arabic RTL and keyboard navigation
