@@ -4,11 +4,11 @@ import Link from "next/link";
 import {
   Bell, Boxes, Building2, CalendarDays, Check, ChevronDown, CircleDollarSign,
   ClipboardList, LayoutDashboard, LoaderCircle, LogOut, Menu, MessageSquareText,
-  PackageCheck, Search, Settings, ShieldCheck, ShoppingCart, Tag, Users, X,
+  PackageCheck, RefreshCw, Search, Settings, ShieldCheck, ShoppingCart, Tag, Users, X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  displayStatus, opsMutation, opsRequest, OperationsError, statusTone,
+  displayStatus, operationsAuthExpiredEvent, opsMutation, opsRequest, OperationsError, statusTone,
   type DashboardData, type StaffUser,
 } from "@/lib/operations";
 import "./operations.css";
@@ -84,6 +84,14 @@ function normalizeRecord(section: Section, record: RecordItem): RecordItem {
   return record;
 }
 
+function sectionForNotification(type: string): Section {
+  if (type.includes("order")) return "orders";
+  if (type.includes("customer")) return "customers";
+  if (type.includes("supplier")) return "suppliers";
+  if (type.includes("booking")) return "bookings";
+  return "enquiries";
+}
+
 function StatusBadge({ value }: { value: string }) {
   return <span className={`ops-badge ops-badge--${statusTone[value] || "gray"}`}>{displayStatus(value)}</span>;
 }
@@ -119,6 +127,16 @@ export function OperationsApp() {
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    const expireSession = () => {
+      setUser(null);
+      setActive("overview");
+      setError("Your staff session expired. Sign in again to continue.");
+    };
+    window.addEventListener(operationsAuthExpiredEvent, expireSession);
+    return () => window.removeEventListener(operationsAuthExpiredEvent, expireSession);
+  }, []);
+
   if (loading) return <div className="ops-splash"><LoaderCircle className="spin" /><strong>Find Point Operations</strong></div>;
   if (!user) return <StaffLogin error={error} onSuccess={setUser} />;
 
@@ -131,7 +149,10 @@ export function OperationsApp() {
       <div className="ops-sidebar-footer">
         <button onClick={() => { setActive("settings"); setMobileNav(false); }} className={active === "settings" ? "active" : ""}><Settings size={19} />Settings</button>
         <div className="ops-user"><span>{(user.name || user.username).slice(0, 2).toUpperCase()}</span><div><strong>{user.name || user.username}</strong><small>{user.is_superuser ? "Administrator" : "Staff member"}</small></div>
-          <button title="Sign out" onClick={async () => { await opsMutation("/logout/", "POST"); setUser(null); }}><LogOut size={18} /></button>
+          <button title="Sign out" onClick={async () => {
+            try { await opsMutation("/logout/", "POST"); }
+            finally { setUser(null); setError(""); }
+          }}><LogOut size={18} /></button>
         </div>
       </div>
     </aside>
@@ -150,6 +171,15 @@ export function OperationsApp() {
 function StaffLogin({ error: initialError, onSuccess }: { error: string; onSuccess: (user: StaffUser) => void }) {
   const [error, setError] = useState(initialError);
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<"login" | "reset">("login");
+  const [notice, setNotice] = useState("");
+  const [resetLink, setResetLink] = useState<{ uid: string; token: string } | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const uid = params.get("uid");
+    const token = params.get("token");
+    if (uid && token) setResetLink({ uid, token });
+  }, []);
   async function login(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError("");
     try {
@@ -159,41 +189,103 @@ function StaffLogin({ error: initialError, onSuccess }: { error: string; onSucce
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Sign in failed."); }
     finally { setBusy(false); }
   }
+  async function requestReset(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    try {
+      const values = Object.fromEntries(new FormData(event.currentTarget));
+      const response = await opsMutation<{ detail: string }>("/password-reset/", "POST", values);
+      setNotice(response.detail);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not request a password reset.");
+    } finally { setBusy(false); }
+  }
+  async function confirmReset(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError("");
+    try {
+      const values = Object.fromEntries(new FormData(event.currentTarget));
+      const response = await opsMutation<{ detail: string }>("/password-reset/confirm/", "POST", {
+        ...resetLink,
+        ...values,
+      });
+      setNotice(response.detail);
+      setResetLink(null);
+      window.history.replaceState({}, "", window.location.pathname);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not reset your password.");
+    } finally { setBusy(false); }
+  }
   return <main className="ops-login"><div className="ops-login-brand"><ShieldCheck /><span>Find Point<br />Operations</span></div><section>
-    <p className="ops-kicker">Private staff workspace</p><h1>Welcome back.</h1><p>Use your authorised staff account to manage the Find Point digital business platform.</p>
-    <form onSubmit={login}><label>Username or email<input name="username" autoComplete="username" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
-      {error && <div className="ops-alert">{error}</div>}<button className="ops-primary" disabled={busy}>{busy ? <LoaderCircle className="spin" size={18} /> : <ShieldCheck size={18} />}Secure sign in</button>
-    </form><small>Access is logged. Contact a Find Point administrator if you cannot sign in.</small>
+    <p className="ops-kicker">Private staff workspace</p>
+    <h1>{resetLink ? "Choose a new password." : mode === "reset" ? "Reset your password." : "Welcome back."}</h1>
+    <p>{resetLink ? "Set a strong replacement password for your staff account." : mode === "reset" ? "Enter your staff email and we will send a one-time reset link if the account exists." : "Use your authorised staff account to manage the Find Point digital business platform."}</p>
+    {resetLink ? <form onSubmit={confirmReset}>
+      <label>New password<input name="new_password" type="password" autoComplete="new-password" minLength={8} required /></label>
+      {notice && <div className="ops-success">{notice}</div>}{error && <div className="ops-alert">{error}</div>}
+      <button className="ops-primary" disabled={busy}>{busy ? <LoaderCircle className="spin" size={18} /> : <ShieldCheck size={18} />}Reset password</button>
+    </form> : mode === "reset" ? <form onSubmit={requestReset}>
+      <label>Staff email<input name="email" type="email" autoComplete="email" required /></label>
+      {notice && <div className="ops-success">{notice}</div>}{error && <div className="ops-alert">{error}</div>}
+      <button className="ops-primary" disabled={busy}>{busy ? <LoaderCircle className="spin" size={18} /> : <ShieldCheck size={18} />}Send reset link</button>
+      <button className="ops-login-link" type="button" onClick={() => { setMode("login"); setError(""); setNotice(""); }}>Back to sign in</button>
+    </form> : <form onSubmit={login}><label>Username or email<input name="username" autoComplete="username" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
+      {notice && <div className="ops-success">{notice}</div>}{error && <div className="ops-alert">{error}</div>}<button className="ops-primary" disabled={busy}>{busy ? <LoaderCircle className="spin" size={18} /> : <ShieldCheck size={18} />}Secure sign in</button>
+      <button className="ops-login-link" type="button" onClick={() => { setMode("reset"); setError(""); setNotice(""); }}>Forgot password?</button>
+    </form>}
+    <small>Access is logged. Contact a Find Point administrator if you cannot sign in.</small>
   </section></main>;
 }
 
 function NotificationBell({ onOpen }: { onOpen: (section: Section) => void }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<DashboardData["notifications"]>([]);
-  useEffect(() => { opsRequest<{results:DashboardData["notifications"]}>("/notifications/").then((data)=>setItems(data.results.map(normalizeNotification))).catch(() => setItems([])); }, []);
-  const sectionFor = (type: string): Section => type.includes("order") ? "orders" : type.includes("customer") ? "customers" : type.includes("supplier") ? "suppliers" : type.includes("booking") ? "bookings" : "enquiries";
-  return <div className="ops-notifications"><button title="Notifications" onClick={() => setOpen(!open)}><Bell size={20} />{items.length > 0 && <i>{Math.min(items.length, 9)}</i>}</button>{open && <div className="ops-notification-panel"><header><strong>Notifications</strong><button onClick={() => setOpen(false)}><X size={17}/></button></header>{items.length === 0 ? <p>You are all caught up.</p> : items.slice(0, 8).map((item) => <button key={item.id} onClick={() => { onOpen(sectionFor(item.type)); setOpen(false); }}><span><Bell size={15}/></span><div><strong>{item.title}</strong><p>{item.message}</p></div></button>)}</div>}</div>;
+  const load = useCallback(() => {
+    opsRequest<{results:DashboardData["notifications"]}>("/notifications/")
+      .then((data)=>setItems(data.results.map(normalizeNotification)))
+      .catch(() => setItems([]));
+  }, []);
+  useEffect(() => {
+    load();
+    const timer = window.setInterval(load, 60000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+  return <div className="ops-notifications"><button title="Notifications" onClick={() => setOpen(!open)}><Bell size={20} />{items.length > 0 && <i>{Math.min(items.length, 9)}</i>}</button>{open && <div className="ops-notification-panel"><header><strong>Notifications</strong><button onClick={() => setOpen(false)}><X size={17}/></button></header>{items.length === 0 ? <p>You are all caught up.</p> : items.slice(0, 8).map((item) => <button key={item.id} onClick={() => { onOpen(sectionForNotification(item.type)); setOpen(false); }}><span><Bell size={15}/></span><div><strong>{item.title}</strong><p>{item.message}</p></div></button>)}</div>}</div>;
 }
 
 function Overview({ onNavigate }: { onNavigate: (section: Section) => void }) {
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => { opsRequest<DashboardData>("/dashboard/").then((result)=>setData({...result,notifications:result.notifications.map(normalizeNotification)})).catch((reason) => setError(reason.message)); }, []);
+  const [loading, setLoading] = useState(true);
+  const load = useCallback(() => {
+    setLoading(true);
+    setError("");
+    opsRequest<DashboardData>("/dashboard/")
+      .then((result)=>setData({...result,notifications:result.notifications.map(normalizeNotification)}))
+      .catch((reason) => setError(reason instanceof Error ? reason.message : "Unable to load the dashboard."))
+      .finally(() => setLoading(false));
+  }, []);
+  useEffect(() => {
+    load();
+    const timer = window.setInterval(load, 60000);
+    return () => window.clearInterval(timer);
+  }, [load]);
   const metrics = [
     { id: "enquiries" as Section, label: "Open enquiries", value: data?.counts.open_enquiries || 0, icon: MessageSquareText, tone: "blue" },
     { id: "customers" as Section, label: "Customers awaiting approval", value: data?.counts.customers_pending_approval || 0, icon: Users, tone: "amber" },
     { id: "suppliers" as Section, label: "Supplier submissions", value: data?.counts.supplier_registrations || 0, icon: Building2, tone: "purple" },
     { id: "orders" as Section, label: "Active orders", value: data?.counts.open_orders || 0, icon: ShoppingCart, tone: "green" },
+    { id: "bookings" as Section, label: "Upcoming bookings", value: (data?.counts.upcoming_events || 0) + (data?.counts.upcoming_consultations || 0), icon: CalendarDays, tone: "blue" },
+    { id: "products" as Section, label: "Active products", value: data?.counts.active_products || 0, icon: Boxes, tone: "purple" },
   ];
-  return <><div className="ops-page-title"><div><p className="ops-kicker">Today at Find Point</p><h1>Operations overview</h1><span>Review new requests, keep fulfilment moving and manage your commercial catalogue.</span></div><button className="ops-primary" onClick={() => onNavigate("products")}><Boxes size={17}/>Add product</button></div>
+  return <><div className="ops-page-title"><div><p className="ops-kicker">Today at Find Point</p><h1>Operations overview</h1><span>Review new requests, keep fulfilment moving and manage your commercial catalogue.</span>{data?.generated_at && <small className="ops-updated">Updated {new Date(data.generated_at).toLocaleString("en-QA")}</small>}</div><div className="ops-page-actions"><button className="ops-secondary" onClick={load} disabled={loading}><RefreshCw className={loading ? "spin" : ""} size={16}/>Refresh</button><button className="ops-primary" onClick={() => onNavigate("products")}><Boxes size={17}/>Add product</button></div></div>
     {error && <div className="ops-alert">{error}</div>}
-    <div className="ops-metrics">{metrics.map(({ id, label, value, icon: Icon, tone }) => <button key={label} onClick={() => onNavigate(id)}><span className={`metric-icon ${tone}`}><Icon /></span><div><strong>{value}</strong><span>{label}</span></div><ChevronDown size={17}/></button>)}</div>
+    {loading && !data ? <div className="ops-dashboard-loading"><LoaderCircle className="spin"/>Loading your operational overview...</div> : <><div className="ops-metrics">{metrics.map(({ id, label, value, icon: Icon, tone }) => <button key={label} onClick={() => onNavigate(id)}><span className={`metric-icon ${tone}`}><Icon /></span><div><strong>{value}</strong><span>{label}</span></div><ChevronDown size={17}/></button>)}</div>
     <div className="ops-overview-grid">
       <section className="ops-panel"><header><div><p className="ops-kicker">Priority queue</p><h2>Needs attention</h2></div><button onClick={() => onNavigate("enquiries")}>View enquiries</button></header>
-        {data?.notifications.length ? <div className="ops-activity-list">{data.notifications.slice(0, 6).map((item) => <button key={item.id} onClick={() => onNavigate(item.type.includes("customer") ? "customers" : "enquiries")}><span className={`activity-dot ${item.type}`}/><div><strong>{item.title}</strong><p>{item.message}</p></div><small>{new Date(item.created_at).toLocaleDateString()}</small></button>)}</div> : <div className="ops-empty"><Check/><strong>Everything is up to date</strong><p>New enquiries and requests will appear here.</p></div>}
+        {data?.notifications.length ? <div className="ops-activity-list">{data.notifications.slice(0, 6).map((item) => <button key={item.id} onClick={() => onNavigate(sectionForNotification(item.type))}><span className={`activity-dot ${item.type}`}/><div><strong>{item.title}</strong><p>{item.message}</p></div><small>{new Date(item.created_at).toLocaleDateString()}</small></button>)}</div> : <div className="ops-empty"><Check/><strong>Everything is up to date</strong><p>New enquiries and requests will appear here.</p></div>}
       </section>
       <section className="ops-panel ops-quick"><header><div><p className="ops-kicker">Shortcuts</p><h2>Quick actions</h2></div></header><button onClick={() => onNavigate("products")}><Boxes/><div><strong>Add a product</strong><span>Publish a catalogue item</span></div></button><button onClick={() => onNavigate("customers")}><Users/><div><strong>Approve customers</strong><span>Review account requests</span></div></button><button onClick={() => onNavigate("bookings")}><CalendarDays/><div><strong>Confirm a booking</strong><span>Manage events and appointments</span></div></button><button onClick={() => onNavigate("orders")}><PackageCheck/><div><strong>Update an order</strong><span>Publish fulfilment progress</span></div></button></section>
     </div>
+    </>}
   </>;
 }
 
@@ -400,6 +492,10 @@ function Toggle({ name, label, defaultChecked }: {name:string;label:string;defau
 
 function SettingsPage({ user, notify }: { user: StaffUser; notify:(message:string)=>void }) {
   const [show, setShow] = useState(false);
+  const [showStaff, setShowStaff] = useState(false);
+  const [staffError, setStaffError] = useState("");
+  const [staffBusy, setStaffBusy] = useState(false);
   async function save(event:React.FormEvent<HTMLFormElement>){event.preventDefault();const values=Object.fromEntries(new FormData(event.currentTarget));try{await opsMutation("/password/","POST",values);notify("Password changed successfully.");setShow(false);}catch(reason){alert(reason instanceof Error?reason.message:"Could not change password.");}}
-  return <><div className="ops-page-title"><div><p className="ops-kicker">Workspace configuration</p><h1>Settings & access</h1><span>Manage secure access details and view operational configuration.</span></div></div><div className="ops-settings-grid"><section className="ops-panel"><header><div><p className="ops-kicker">Signed-in account</p><h2>{user.name || user.username}</h2></div><ShieldCheck color="var(--ops-blue)"/></header><div className="ops-settings-details"><span>Email<strong>{user.email || "Not configured"}</strong></span><span>Role<strong>{user.is_superuser ? "Administrator" : "Staff"}</strong></span><span>Private route<strong>{process.env.NEXT_PUBLIC_ADMIN_ROUTE || "/findpoint-ops-744111c5934cd4da99504b2b"}</strong></span></div><button className="ops-secondary" onClick={()=>setShow(true)}>Change password</button></section><section className="ops-panel"><header><div><p className="ops-kicker">Security note</p><h2>Private does not mean passwordless</h2></div></header><p>The operations route is configurable, but a staff username and password are always required. Passwords are intentionally never stored or accepted in a page URL.</p><div className="ops-callout"><ShieldCheck/><span>Keep the private `NEXT_PUBLIC_ADMIN_ROUTE` configured at build time, enable HTTPS and limit staff access to approved accounts.</span></div></section></div>{show&&<Modal title="Change password" onClose={()=>setShow(false)}><form className="ops-form" onSubmit={save}><Field label="Current password" name="current_password" defaultValue="" type="password" required/><Field label="New password" name="new_password" defaultValue="" type="password" required/><footer><button type="button" onClick={()=>setShow(false)}>Cancel</button><button className="ops-primary">Update password</button></footer></form></Modal>}</>;
+  async function createStaff(event:React.FormEvent<HTMLFormElement>){event.preventDefault();setStaffBusy(true);setStaffError("");try{await opsMutation("/staff/","POST",Object.fromEntries(new FormData(event.currentTarget)));notify("Staff account created successfully.");setShowStaff(false);}catch(reason){setStaffError(reason instanceof Error?reason.message:"Could not create the staff account.");}finally{setStaffBusy(false);}}
+  return <><div className="ops-page-title"><div><p className="ops-kicker">Workspace configuration</p><h1>Settings & access</h1><span>Manage secure access details and view operational configuration.</span></div>{user.is_superuser && <button className="ops-primary" onClick={()=>setShowStaff(true)}>+ Add staff account</button>}</div><div className="ops-settings-grid"><section className="ops-panel"><header><div><p className="ops-kicker">Signed-in account</p><h2>{user.name || user.username}</h2></div><ShieldCheck color="var(--ops-blue)"/></header><div className="ops-settings-details"><span>Email<strong>{user.email || "Not configured"}</strong></span><span>Role<strong>{user.is_superuser ? "Administrator" : "Staff"}</strong></span><span>Private route<strong>{process.env.NEXT_PUBLIC_ADMIN_ROUTE || "/findpoint-ops-744111c5934cd4da99504b2b"}</strong></span></div><button className="ops-secondary" onClick={()=>setShow(true)}>Change password</button></section><section className="ops-panel"><header><div><p className="ops-kicker">Security note</p><h2>Private does not mean passwordless</h2></div></header><p>The operations route is configurable, but a staff username and password are always required. Only administrators can create staff accounts; passwords are never stored or accepted in a page URL.</p><div className="ops-callout"><ShieldCheck/><span>Use named staff accounts, enable HTTPS and remove access promptly when employment or responsibilities change.</span></div></section></div>{show&&<Modal title="Change password" onClose={()=>setShow(false)}><form className="ops-form" onSubmit={save}><Field label="Current password" name="current_password" defaultValue="" type="password" required/><Field label="New password" name="new_password" defaultValue="" type="password" required/><footer><button type="button" onClick={()=>setShow(false)}>Cancel</button><button className="ops-primary">Update password</button></footer></form></Modal>}{showStaff&&<Modal title="Create staff account" onClose={()=>setShowStaff(false)}><form className="ops-form" onSubmit={createStaff}><div className="ops-form-grid"><Field label="Username" name="username" defaultValue="" required/><Field label="Staff email" name="email" defaultValue="" type="email" required/><Field label="First name" name="first_name" defaultValue=""/><Field label="Last name" name="last_name" defaultValue=""/></div><Field label="Initial password" name="password" defaultValue="" type="password" required/><p className="ops-form-note">Share the initial password securely and ask the staff member to change it after signing in.</p>{staffError&&<div className="ops-alert">{staffError}</div>}<footer><button type="button" onClick={()=>setShowStaff(false)}>Cancel</button><button className="ops-primary" disabled={staffBusy}>{staffBusy?"Creating...":"Create account"}</button></footer></form></Modal>}</>;
 }

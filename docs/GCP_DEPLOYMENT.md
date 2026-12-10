@@ -131,6 +131,11 @@ gcloud run deploy findpoint-api \
   --allow-unauthenticated
 ```
 
+Configure the production SMTP host, port, credentials, TLS mode and sender in
+Cloud Run so staff password-reset emails can be delivered. Store SMTP
+credentials in Secret Manager. Set `STAFF_PASSWORD_RESET_URL` to the private
+operations URL. Password reset links expire after one hour and work once.
+
 In Cloud Run, confirm the service's **Cloud SQL connections** includes the
 instance. Production must use `DJANGO_DEBUG=false`: it will not fall back to
 SQLite if MySQL is unavailable. Django serves collected admin static files

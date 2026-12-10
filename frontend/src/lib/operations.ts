@@ -1,6 +1,7 @@
 import { reportClientError } from "@/lib/error-reporting";
 
 export const operationsBase = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1"}/ops`;
+export const operationsAuthExpiredEvent = "findpoint:operations-auth-expired";
 
 export class OperationsError extends Error {
   status: number;
@@ -33,6 +34,9 @@ export async function opsRequest<T>(path: string, options: RequestInit = {}): Pr
     return {};
   });
   if (!response.ok) {
+    if (response.status === 401 && path !== "/me/" && path !== "/login/" && typeof window !== "undefined") {
+      window.dispatchEvent(new Event(operationsAuthExpiredEvent));
+    }
     if (response.status !== 401) reportClientError("operations-request");
     const message = typeof body.detail === "string"
       ? body.detail
@@ -56,10 +60,17 @@ export async function opsMutation<T>(path: string, method: "POST" | "PATCH" | "P
   });
 }
 
-export type StaffUser = { username: string; email: string; name: string; is_superuser: boolean };
+export type StaffUser = {
+  username: string;
+  email: string;
+  name: string;
+  is_superuser: boolean;
+  is_staff?: boolean;
+};
 export type DashboardData = {
   counts: Record<string, number>;
   notifications: Array<{ id: string; type: string; title: string; message: string; url: string; created_at: string }>;
+  generated_at: string;
 };
 
 export const statusTone: Record<string, string> = {

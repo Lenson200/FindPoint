@@ -1,12 +1,18 @@
 from decimal import Decimal
+from urllib.parse import urlencode
 from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
+from django.conf import settings
+from django.core.mail import send_mail
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.utils import timezone
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.utils.text import slugify
 from django.views.decorators.csrf import csrf_exempt
 from uuid import uuid4
@@ -253,6 +259,81 @@ def order_summary(order):
     }
 
 
+def operation_notifications(limit):
+    items = []
+    for enquiry in Enquiry.objects.exclude(status=Enquiry.Status.CLOSED).order_by("-created_at")[:limit]:
+        items.append(
+            {
+                "id": f"enquiry-{enquiry.pk}",
+                "type": "enquiry",
+                "title": enquiry.subject,
+                "reference": enquiry.reference,
+                "message": f"{enquiry.reference} - {enquiry.get_status_display()}",
+                "url": f"/enquiries/{enquiry.pk}",
+                "created_at": enquiry.created_at,
+                "unread": enquiry.status == Enquiry.Status.NEW,
+            }
+        )
+    for profile in CustomerProfile.objects.filter(
+        approval_status=CustomerProfile.ApprovalStatus.PENDING
+    ).select_related("user").order_by("-created_at")[:limit]:
+        items.append(
+            {
+                "id": f"customer-{profile.pk}",
+                "type": "customer_approval",
+                "title": profile.company or profile.user.get_full_name() or profile.user.username,
+                "message": "Customer account is awaiting review.",
+                "url": f"/customers/{profile.pk}",
+                "created_at": profile.created_at,
+                "unread": True,
+            }
+        )
+    for registration in SupplierRegistration.objects.select_related("enquiry").exclude(
+        enquiry__status=Enquiry.Status.CLOSED
+    ).order_by("-enquiry__created_at")[:limit]:
+        items.append(
+            {
+                "id": f"supplier-{registration.pk}",
+                "type": "supplier",
+                "title": registration.company_name,
+                "message": f"Supplier registration - {registration.enquiry.get_status_display()}",
+                "url": f"/suppliers/{registration.pk}",
+                "created_at": registration.enquiry.created_at,
+                "unread": registration.enquiry.status == Enquiry.Status.NEW,
+            }
+        )
+    for booking in EventBooking.objects.filter(status=EventBooking.Status.REQUESTED).order_by(
+        "-created_at"
+    )[:limit]:
+        items.append(
+            {
+                "id": f"event-{booking.pk}",
+                "type": "booking",
+                "title": booking.event_name,
+                "message": f"Event booking for {booking.event_date}",
+                "url": f"/events/{booking.pk}",
+                "created_at": booking.created_at,
+                "unread": True,
+            }
+        )
+    for appointment in ConsultationAppointment.objects.filter(
+        status=ConsultationAppointment.Status.REQUESTED
+    ).order_by("-created_at")[:limit]:
+        items.append(
+            {
+                "id": f"consultation-{appointment.pk}",
+                "type": "booking",
+                "title": appointment.topic,
+                "message": f"Consultation requested for {appointment.starts_at}",
+                "url": f"/consultations/{appointment.pk}",
+                "created_at": appointment.created_at,
+                "unread": True,
+            }
+        )
+    items.sort(key=lambda item: item["created_at"], reverse=True)
+    return items[:limit]
+
+
 def require_object(data):
     if not isinstance(data, dict):
         raise ValidationError("A JSON object is required.")
@@ -296,6 +377,51 @@ def staff_login(request):
         )
     except (ValidationError, TypeError) as error:
         return validation_response(error if isinstance(error, ValidationError) else ValidationError(str(error)))
+
+
+@api_view("GET", "POST")
+@require_staff
+def staff_accounts(request):
+    if not request.user.is_superuser:
+        return JsonResponse({"detail": "Administrator access required."}, status=403)
+    if request.method == "GET":
+        users = User.objects.filter(is_staff=True).order_by("username")
+        return JsonResponse({"results": [
+            {**user_summary(user), "is_superuser": user.is_superuser, "is_active": user.is_active}
+            for user in users
+        ]})
+    try:
+        data = require_object(json_body(request))
+        allowed = {"username", "email", "first_name", "last_name", "password"}
+        unknown = set(data) - allowed
+        if unknown:
+            raise ValidationError({key: ["Unknown field."] for key in unknown})
+        username = str(data.get("username", "")).strip()
+        email = str(data.get("email", "")).strip().lower()
+        password = data.get("password", "")
+        if not username or not email or not isinstance(password, str) or not password:
+            raise ValidationError({
+                "non_field_errors": ["Username, email and password are required."]
+            })
+        if User.objects.filter(username__iexact=username).exists():
+            raise ValidationError({"username": ["This username is already in use."]})
+        if User.objects.filter(email__iexact=email).exists():
+            raise ValidationError({"email": ["This email address is already in use."]})
+        user = User(
+            username=username,
+            email=email,
+            first_name=str(data.get("first_name", "")).strip(),
+            last_name=str(data.get("last_name", "")).strip(),
+            is_staff=True,
+            is_active=True,
+        )
+        validate_password(password, user)
+        user.set_password(password)
+        user.full_clean()
+        user.save()
+        return JsonResponse({**user_summary(user), "is_staff": True}, status=201)
+    except ValidationError as error:
+        return validation_response(error)
 
 
 @api_view("POST")
@@ -342,6 +468,81 @@ def staff_change_password(request):
         return validation_response(error)
 
 
+@csrf_exempt
+@api_view("POST")
+def staff_password_reset_request(request):
+    try:
+        data = require_object(json_body(request))
+        unknown = set(data) - {"email"}
+        if unknown:
+            raise ValidationError({key: ["Unknown field."] for key in unknown})
+        email = str(data.get("email", "")).strip()
+        if not email:
+            raise ValidationError({"email": ["Email is required."]})
+        user = User.objects.filter(
+            email__iexact=email, is_active=True, is_staff=True
+        ).first()
+        if user:
+            uid = urlsafe_base64_encode(force_bytes(user.pk))
+            token = default_token_generator.make_token(user)
+            separator = "&" if "?" in settings.STAFF_PASSWORD_RESET_URL else "?"
+            reset_url = (
+                f"{settings.STAFF_PASSWORD_RESET_URL}{separator}"
+                f"{urlencode({'uid': uid, 'token': token})}"
+            )
+            send_mail(
+                "Reset your FindPoint Operations password",
+                (
+                    f"Hello {user.get_full_name() or user.username},\n\n"
+                    "Use this one-time link to choose a new operations password:\n\n"
+                    f"{reset_url}\n\n"
+                    "This link expires in one hour. If you did not request it, "
+                    "no action is required.\n"
+                ),
+                settings.DEFAULT_FROM_EMAIL,
+                [user.email],
+                fail_silently=False,
+            )
+        return JsonResponse({
+            "detail": "If an active staff account matches that email, a reset link has been sent."
+        })
+    except ValidationError as error:
+        return validation_response(error)
+
+
+@csrf_exempt
+@api_view("POST")
+def staff_password_reset_confirm(request):
+    try:
+        data = require_object(json_body(request))
+        unknown = set(data) - {"uid", "token", "new_password"}
+        if unknown:
+            raise ValidationError({key: ["Unknown field."] for key in unknown})
+        uid = str(data.get("uid", ""))
+        token = str(data.get("token", ""))
+        password = data.get("new_password", "")
+        if not uid or not token or not isinstance(password, str) or not password:
+            raise ValidationError({
+                "non_field_errors": ["A valid reset link and new password are required."]
+            })
+        try:
+            user = User.objects.get(pk=force_str(urlsafe_base64_decode(uid)))
+        except (User.DoesNotExist, ValueError, TypeError, OverflowError):
+            raise ValidationError({"non_field_errors": ["This reset link is invalid or expired."]})
+        if not (
+            user.is_active
+            and user.is_staff
+            and default_token_generator.check_token(user, token)
+        ):
+            raise ValidationError({"non_field_errors": ["This reset link is invalid or expired."]})
+        validate_password(password, user)
+        user.set_password(password)
+        user.save(update_fields=["password"])
+        return JsonResponse({"detail": "Password reset successfully. You can now sign in."})
+    except ValidationError as error:
+        return validation_response(error)
+
+
 @api_view("GET")
 @require_staff
 def dashboard(request):
@@ -369,15 +570,10 @@ def dashboard(request):
         "products": Product.objects.count(),
         "active_products": Product.objects.filter(is_active=True).count(),
     }
-    notifications = list(
-        Enquiry.objects.exclude(status=Enquiry.Status.CLOSED)
-        .order_by("-created_at")
-        .values("id", "reference", "subject", "status", "created_at")[:5]
-    )
     return JsonResponse(
         {
             "counts": counts,
-            "notifications": notifications,
+            "notifications": operation_notifications(6),
             "generated_at": timezone.now(),
         }
     )
@@ -386,32 +582,8 @@ def dashboard(request):
 @api_view("GET")
 @require_staff
 def notifications(request):
-    items = []
-    for enquiry in Enquiry.objects.exclude(status=Enquiry.Status.CLOSED).order_by("-created_at")[:10]:
-        items.append(
-            {
-                "id": f"enquiry-{enquiry.pk}",
-                "type": "enquiry",
-                "title": enquiry.subject,
-                "reference": enquiry.reference,
-                "created_at": enquiry.created_at,
-                "unread": enquiry.status == Enquiry.Status.NEW,
-            }
-        )
-    for profile in CustomerProfile.objects.filter(
-        approval_status=CustomerProfile.ApprovalStatus.PENDING
-    ).order_by("-created_at")[:10]:
-        items.append(
-            {
-                "id": f"customer-{profile.pk}",
-                "type": "customer_approval",
-                "title": profile.company or profile.user.username,
-                "created_at": profile.created_at,
-                "unread": True,
-            }
-        )
-    items.sort(key=lambda item: item["created_at"], reverse=True)
-    return JsonResponse({"count": len(items), "results": items[:20]})
+    items = operation_notifications(20)
+    return JsonResponse({"count": len(items), "results": items})
 
 
 @api_view("GET")

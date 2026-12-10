@@ -2,7 +2,8 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core import mail
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -61,6 +62,88 @@ class OperationsApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(response.wsgi_request.user.is_authenticated)
 
+    def test_only_superusers_can_create_staff_accounts(self):
+        self.login_staff()
+        denied = self.client.post(
+            reverse("api:ops-staff-accounts"),
+            data={
+                "username": "new-staff",
+                "email": "new-staff@example.com",
+                "password": "Secure-new-staff-password-3",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(denied.status_code, 403)
+
+        self.staff.is_superuser = True
+        self.staff.save(update_fields=["is_superuser"])
+        created = self.client.post(
+            reverse("api:ops-staff-accounts"),
+            data={
+                "username": "new-staff",
+                "email": "new-staff@example.com",
+                "first_name": "New",
+                "last_name": "Staff",
+                "password": "Secure-new-staff-password-3",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(created.status_code, 201)
+        new_staff = User.objects.get(username="new-staff")
+        self.assertTrue(new_staff.is_staff)
+        self.assertTrue(new_staff.check_password("Secure-new-staff-password-3"))
+        self.assertFalse(new_staff.is_superuser)
+
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        STAFF_PASSWORD_RESET_URL="https://www.findpointco.com/operations-private",
+    )
+    def test_staff_password_reset_uses_single_use_email_link(self):
+        requested = self.client.post(
+            reverse("api:ops-staff-password-reset"),
+            data={"email": self.staff.email},
+            content_type="application/json",
+        )
+        self.assertEqual(requested.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        reset_url = mail.outbox[0].body.split("https://", 1)[1].splitlines()[0]
+        query = dict(part.split("=", 1) for part in reset_url.split("?", 1)[1].split("&"))
+
+        changed = self.client.post(
+            reverse("api:ops-staff-password-reset-confirm"),
+            data={
+                "uid": query["uid"],
+                "token": query["token"],
+                "new_password": "A-different-secure-password-4",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(changed.status_code, 200)
+        self.staff.refresh_from_db()
+        self.assertTrue(self.staff.check_password("A-different-secure-password-4"))
+
+        reused = self.client.post(
+            reverse("api:ops-staff-password-reset-confirm"),
+            data={
+                "uid": query["uid"],
+                "token": query["token"],
+                "new_password": "Another-secure-password-5",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(reused.status_code, 400)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_password_reset_does_not_reveal_unknown_or_customer_accounts(self):
+        for email in ("unknown@example.com", self.customer.email):
+            response = self.client.post(
+                reverse("api:ops-staff-password-reset"),
+                data={"email": email},
+                content_type="application/json",
+            )
+            self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+
     def test_staff_can_change_password_with_current_password(self):
         self.login_staff()
         response = self.client.post(
@@ -74,6 +157,49 @@ class OperationsApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.staff.refresh_from_db()
         self.assertTrue(self.staff.check_password("Even-more-secure-password-3"))
+
+    def test_dashboard_returns_authenticated_operational_overview(self):
+        enquiry = Enquiry.objects.create(
+            name="Buyer",
+            email="buyer@example.com",
+            subject="Request a quotation",
+            message="Please send current pricing",
+            kind=Enquiry.Kind.SALES,
+        )
+        self.login_staff()
+
+        response = self.client.get(reverse("api:ops-dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["counts"]["customers_pending_approval"], 1)
+        self.assertEqual(body["counts"]["open_enquiries"], 1)
+        self.assertEqual(body["counts"]["active_products"], 1)
+        self.assertIn("generated_at", body)
+        self.assertTrue(
+            any(
+                item["id"] == f"enquiry-{enquiry.pk}"
+                and item["type"] == "enquiry"
+                and item["message"]
+                for item in body["notifications"]
+            )
+        )
+        self.assertTrue(
+            any(item["type"] == "customer_approval" for item in body["notifications"])
+        )
+
+    def test_notifications_are_staff_only_and_include_pending_work(self):
+        self.assertEqual(
+            self.client.get(reverse("api:ops-notifications")).status_code, 401
+        )
+        self.login_staff()
+
+        response = self.client.get(reverse("api:ops-notifications"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["count"], 1)
+        self.assertEqual(response.json()["results"][0]["type"], "customer_approval")
+        self.assertTrue(response.json()["results"][0]["unread"])
 
     def test_enquiry_can_be_filtered_and_assigned(self):
         enquiry = Enquiry.objects.create(
