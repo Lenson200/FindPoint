@@ -19,6 +19,12 @@ SECRET_KEY = os.getenv(
 )
 DEBUG = os.getenv("DJANGO_DEBUG", "true").lower() == "true"
 TESTING = "test" in sys.argv
+DJANGO_ADMIN_PATH = os.getenv(
+    "DJANGO_ADMIN_PATH", "findpoint-admin-9e7c2d4a81b6f305c2a94e71"
+).strip("/")
+if not DJANGO_ADMIN_PATH or "/" in DJANGO_ADMIN_PATH:
+    raise ValueError("DJANGO_ADMIN_PATH must be a non-empty path segment")
+DJANGO_ADMIN_LOGIN_URL = f"/{DJANGO_ADMIN_PATH}/login/"
 ALLOWED_HOSTS = csv_setting(
     "DJANGO_ALLOWED_HOSTS",
     "localhost,127.0.0.1,effective-invention-vx4qw955qg9fp95r-8000.app.github.dev",

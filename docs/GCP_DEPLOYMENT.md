@@ -135,6 +135,10 @@ Configure the production SMTP host, port, credentials, TLS mode and sender in
 Cloud Run so staff password-reset emails can be delivered. Store SMTP
 credentials in Secret Manager. Set `STAFF_PASSWORD_RESET_URL` to the private
 operations URL. Password reset links expire after one hour and work once.
+Set `DJANGO_ADMIN_PATH` to the single path segment for Django Admin (for
+example, `findpoint-admin-9e7c2d4a81b6f305c2a94e71`) and route that path and
+its `/*` subpaths to the backend in the load balancer. The route is not a
+replacement for staff authentication.
 
 In Cloud Run, confirm the service's **Cloud SQL connections** includes the
 instance. Production must use `DJANGO_DEBUG=false`: it will not fall back to
@@ -208,8 +212,8 @@ The custom staff workspace is then available at
    (NEG) for each Cloud Run service, in the same region as the service, and a
    backend service for each NEG.
 3. Configure the host `www.findpointco.com` and route `/api/v1` and
-   `/api/v1/*`, `/admin` and `/admin/*`, `/preorders` and `/preorders/*`,
-   and `/static/*` to the backend.
+   `/api/v1/*`, the configured `DJANGO_ADMIN_PATH` and its `/*` subpaths,
+   `/preorders` and `/preorders/*`, and `/static/*` to the backend.
    Route all other paths, including `/api/client-errors`, to the frontend.
 4. Configure an HTTPS frontend on port 443 using the reserved IP and a
    Google-managed certificate for `www.findpointco.com`. Configure HTTP port

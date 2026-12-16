@@ -20,7 +20,10 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
-The admin is available at `/admin/`.
+The Django admin is available at `/findpoint-admin-9e7c2d4a81b6f305c2a94e71/`
+by default. Set `DJANGO_ADMIN_PATH` to another single path segment to customize
+it in each environment. This private-looking route is not an authentication
+control; Django staff credentials are still required.
 
 ## Configuration
 

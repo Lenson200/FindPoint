@@ -1,3 +1,5 @@
+{% load static %}
+{% if user.is_authenticated and user.is_staff %}
 <nav class="ops-nav">
   <a href="{% url 'preorders:operations-dashboard' %}">Overview</a>
   <a href="{% url 'preorders:operations-products' %}">Products</a>
@@ -7,4 +9,5 @@
   <a href="{% url 'preorders:operations-invoices' %}">Invoices & payments</a>
   <a href="{% url 'preorders:operations-reports' %}">Sales reports</a>
 </nav>
+{% endif %}
 

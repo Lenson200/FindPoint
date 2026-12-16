@@ -4,7 +4,7 @@ from django.conf.urls.static import static
 from django.urls import include, path
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
+    path(f"{settings.DJANGO_ADMIN_PATH}/", admin.site.urls),
     path("api/v1/", include("api.urls")),
     path("preorders/", include("apps.preorders.urls")),
 ]

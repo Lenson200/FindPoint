@@ -218,7 +218,7 @@ gcloud run deploy findpoint-api \
   --port=8000 \
   --service-account="$BACKEND_SA" \
   --add-cloudsql-instances=findpoint-516520:me-central1:findpoint1 \
-  --set-env-vars="^|^DJANGO_DEBUG=false|DJANGO_ALLOWED_HOSTS=www.findpointco.com,findpoint-api-64556029925.me-central1.run.app|CORS_ALLOWED_ORIGINS=https://www.findpointco.com|CSRF_TRUSTED_ORIGINS=https://www.findpointco.com" \
+  --set-env-vars="^|^DJANGO_DEBUG=false|DJANGO_ADMIN_PATH=findpoint-admin-9e7c2d4a81b6f305c2a94e71|DJANGO_ALLOWED_HOSTS=www.findpointco.com,findpoint-api-64556029925.me-central1.run.app|CORS_ALLOWED_ORIGINS=https://www.findpointco.com|CSRF_TRUSTED_ORIGINS=https://www.findpointco.com" \
   --set-secrets="DJANGO_SECRET_KEY=findpoint-django-secret:latest,DATABASE_URL=findpoint-database-url:latest" \
   --allow-unauthenticated
 ```
@@ -389,8 +389,8 @@ pathMatchers:
   - paths:
     - /api/v1
     - /api/v1/*
-    - /admin
-    - /admin/*
+    - /findpoint-admin-9e7c2d4a81b6f305c2a94e71
+    - /findpoint-admin-9e7c2d4a81b6f305c2a94e71/*
     - /preorders
     - /preorders/*
     - /static

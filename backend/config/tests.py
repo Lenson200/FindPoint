@@ -74,6 +74,13 @@ class DatabaseConfigTests(SimpleTestCase):
 
 
 class RequestErrorLoggingTests(SimpleTestCase):
+    def test_admin_is_available_only_at_the_configured_path(self):
+        response = self.client.get(
+            "/findpoint-admin-9e7c2d4a81b6f305c2a94e71/login/"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get("/admin/").status_code, 404)
+
     def test_request_error_logs_without_request_data_or_exception_message(self):
         try:
             raise ValueError("private secret")

@@ -1,5 +1,6 @@
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
@@ -228,7 +229,7 @@ def quotation_history(request):
     )
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def operations_dashboard(request):
     active_shipments = ShipmentWeek.objects.exclude(
         status__in=(ShipmentWeek.Status.COMPLETED,)
@@ -254,7 +255,7 @@ def operations_dashboard(request):
     )
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def shipment_management(request, shipment_id=None):
     shipment = (
         get_object_or_404(ShipmentWeek, pk=shipment_id) if shipment_id else None
@@ -271,7 +272,7 @@ def shipment_management(request, shipment_id=None):
     )
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def capacity_management(request, shipment_id):
     shipment = get_object_or_404(
         ShipmentWeek.objects.prefetch_related("capacities__product"), pk=shipment_id
@@ -336,7 +337,7 @@ def capacity_management(request, shipment_id):
     )
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def product_management(request, product_id=None):
     product = (
         get_object_or_404(ProduceProduct, pk=product_id) if product_id else None
@@ -353,7 +354,7 @@ def product_management(request, product_id=None):
     )
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def quotation_queue(request):
     quotations = Quotation.objects.select_related("shipment", "sales_order").prefetch_related(
         "acceptance"
@@ -365,7 +366,7 @@ def quotation_queue(request):
     )
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def quotation_review(request, quotation_id):
     quotation = get_object_or_404(
         Quotation.objects.select_related("shipment")
@@ -387,7 +388,7 @@ def quotation_review(request, quotation_id):
     )
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def consolidation(request, shipment_id):
     shipment = get_object_or_404(ShipmentWeek, pk=shipment_id)
     rows = (
@@ -407,7 +408,7 @@ def consolidation(request, shipment_id):
     )
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def supplier_purchase_download(request, shipment_id):
     shipment = get_object_or_404(ShipmentWeek, pk=shipment_id)
     response = HttpResponse(supplier_purchase_pdf(shipment), content_type="application/pdf")
@@ -415,7 +416,7 @@ def supplier_purchase_download(request, shipment_id):
     return response
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def sales_order_download(request, order_id):
     order = get_object_or_404(
         SalesOrder.objects.select_related("quotation__shipment"), pk=order_id
@@ -425,7 +426,7 @@ def sales_order_download(request, order_id):
     return response
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def delivery_note_download(request, order_id):
     order = get_object_or_404(
         SalesOrder.objects.select_related("quotation__shipment"), pk=order_id
@@ -435,7 +436,7 @@ def delivery_note_download(request, order_id):
     return response
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def invoice_download(request, invoice_id):
     invoice = get_object_or_404(
         Invoice.objects.select_related("quotation__shipment"), pk=invoice_id
@@ -445,7 +446,7 @@ def invoice_download(request, invoice_id):
     return response
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def order_tracking(request, order_id):
     order = get_object_or_404(
         SalesOrder.objects.select_related("quotation"), pk=order_id
@@ -472,7 +473,7 @@ def order_tracking(request, order_id):
     )
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def credit_management(request):
     if request.method == "POST":
         customer, _ = CustomerCredit.objects.get_or_create(
@@ -493,7 +494,7 @@ def credit_management(request):
     )
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def payment_management(request, invoice_id):
     invoice = get_object_or_404(Invoice.objects.select_related("quotation"), pk=invoice_id)
     if request.method == "POST":
@@ -525,7 +526,7 @@ def payment_management(request, invoice_id):
     )
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def invoice_list(request):
     return render(
         request,
@@ -534,7 +535,7 @@ def invoice_list(request):
     )
 
 
-@user_passes_test(staff_only, login_url="/admin/login/")
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def reports(request):
     product_totals = {}
     items = (
