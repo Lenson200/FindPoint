@@ -311,3 +311,80 @@ class PreorderCustomerFlowTests(TestCase):
         self.assertEqual(quotation.acceptance.accepted_name, "Operations Buyer")
         self.assertEqual(quotation.acceptance.user_agent, "mobile-browser")
 
+    def test_staff_capacity_page_loads_and_updates_atomically(self):
+        staff = User.objects.create_superuser(
+            "capacity-admin",
+            "capacity@findpointco.com",
+            "secure-admin-password-4",
+        )
+        self.client.force_login(staff)
+        url = reverse("preorders:operations-capacity", args=[self.shipment.pk])
+
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+
+        response = self.client.post(
+            url,
+            {
+                f"planned_{self.product.pk}": "120",
+                f"price_{self.product.pk}": "13.75",
+            },
+        )
+        self.assertRedirects(response, url)
+        self.capacity.refresh_from_db()
+        self.assertEqual(self.capacity.planned_kg, Decimal("120.00"))
+        self.assertEqual(
+            self.capacity.selling_price_qar_per_kg, Decimal("13.75")
+        )
+        self.assertTrue(self.capacity.is_enabled)
+
+        response = self.client.post(
+            url,
+            {
+                f"planned_{self.product.pk}": "-1",
+                f"price_{self.product.pk}": "14",
+            },
+            follow=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.capacity.refresh_from_db()
+        self.assertEqual(self.capacity.planned_kg, Decimal("120.00"))
+        self.assertContains(response, "Capacity and price cannot be negative.")
+
+    def test_shipment_id_and_name_are_generated_when_omitted(self):
+        staff = User.objects.create_superuser(
+            "shipment-admin",
+            "shipment@findpointco.com",
+            "secure-admin-password-4",
+        )
+        self.client.force_login(staff)
+        departure = timezone.localdate() + timedelta(days=14)
+        response = self.client.post(
+            reverse("preorders:operations-shipment-new"),
+            {
+                "origin_country": "Uganda",
+                "order_deadline": (
+                    timezone.now() + timedelta(days=10)
+                ).strftime("%Y-%m-%dT%H:%M"),
+                "departure_date": departure.isoformat(),
+                "estimated_arrival_date": (
+                    departure + timedelta(days=2)
+                ).isoformat(),
+                "estimated_delivery_date": (
+                    departure + timedelta(days=3)
+                ).isoformat(),
+                "usd_to_qar_rate": "3.6400",
+                "quotation_valid_hours": "48",
+                "status": ShipmentWeek.Status.DRAFT,
+                "notes": "",
+            },
+        )
+
+        self.assertRedirects(response, reverse("preorders:operations-dashboard"))
+        shipment = ShipmentWeek.objects.get(origin_country="Uganda")
+        self.assertRegex(shipment.code, r"^SHP-\d{8}-[A-F0-9]{8}$")
+        self.assertEqual(
+            shipment.name,
+            f"Uganda fresh produce shipment - {departure:%d %b %Y}",
+        )
+

@@ -51,8 +51,8 @@ class ShipmentWeek(models.Model):
         CONSOLIDATED = "consolidated", "Consolidated"
         COMPLETED = "completed", "Completed"
 
-    code = models.CharField(max_length=30, unique=True)
-    name = models.CharField(max_length=160)
+    code = models.CharField(max_length=30, unique=True, blank=True)
+    name = models.CharField(max_length=160, blank=True)
     origin_country = models.CharField(max_length=100)
     order_deadline = models.DateTimeField()
     departure_date = models.DateField()
@@ -75,6 +75,15 @@ class ShipmentWeek(models.Model):
 
     def __str__(self):
         return f"{self.code} - {self.name}"
+
+    def save(self, *args, **kwargs):
+        if not self.code:
+            self.code = f"SHP-{timezone.localdate():%Y%m%d}-{uuid4().hex[:8].upper()}"
+        if not self.name:
+            origin = self.origin_country.strip() or "Weekly"
+            departure = self.departure_date.strftime("%d %b %Y")
+            self.name = f"{origin} fresh produce shipment - {departure}"
+        super().save(*args, **kwargs)
 
     @property
     def is_accepting_orders(self):
@@ -112,7 +121,9 @@ class WeeklyCapacity(models.Model):
 
     @property
     def price_per_kg(self):
-        return self.selling_price_qar_per_kg or self.product.selling_price_qar_per_kg
+        if self.selling_price_qar_per_kg is not None:
+            return self.selling_price_qar_per_kg
+        return self.product.selling_price_qar_per_kg
 
     @property
     def reserved_kg(self):

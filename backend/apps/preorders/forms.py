@@ -61,8 +61,6 @@ class ShipmentForm(forms.ModelForm):
     class Meta:
         model = ShipmentWeek
         fields = (
-            "code",
-            "name",
             "origin_country",
             "order_deadline",
             "departure_date",
@@ -73,6 +71,13 @@ class ShipmentForm(forms.ModelForm):
             "status",
             "notes",
         )
+        labels = {
+            "origin_country": "Origin country",
+            "order_deadline": "Customer order deadline",
+        }
+        help_texts = {
+            "origin_country": "The shipment ID and display name are generated automatically.",
+        }
         widgets = {
             "order_deadline": forms.DateTimeInput(
                 attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"

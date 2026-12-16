@@ -278,7 +278,13 @@ def capacity_management(request, shipment_id):
     )
     if request.method == "POST":
         errors = []
-        for product in ProduceProduct.objects.filter(is_active=True):
+        updates = []
+        existing = {
+            capacity.product_id: capacity
+            for capacity in shipment.capacities.select_related("product")
+        }
+        products = list(ProduceProduct.objects.filter(is_active=True))
+        for product in products:
             try:
                 planned = Decimal(request.POST.get(f"planned_{product.pk}", "0") or "0")
                 price = Decimal(
@@ -290,8 +296,8 @@ def capacity_management(request, shipment_id):
             if planned < 0 or price < 0:
                 errors.append("Capacity and price cannot be negative.")
                 continue
-            capacity, _ = WeeklyCapacity.objects.get_or_create(
-                shipment=shipment, product=product, defaults={"planned_kg": planned}
+            capacity = existing.get(product.pk) or WeeklyCapacity(
+                shipment=shipment, product=product
             )
             if planned < capacity.reserved_kg:
                 errors.append(
@@ -301,13 +307,20 @@ def capacity_management(request, shipment_id):
             capacity.planned_kg = planned
             capacity.selling_price_qar_per_kg = price
             capacity.is_enabled = planned > 0
-            capacity.save()
-        if errors:
-            for error in errors:
-                messages.error(request, error)
-        else:
+            updates.append(capacity)
+        if not errors:
+            with transaction.atomic():
+                WeeklyCapacity.objects.bulk_create(
+                    [capacity for capacity in updates if capacity.pk is None],
+                )
+                WeeklyCapacity.objects.bulk_update(
+                    [capacity for capacity in updates if capacity.pk is not None],
+                    ["planned_kg", "selling_price_qar_per_kg", "is_enabled"],
+                )
             messages.success(request, "Weekly capacities and selling prices updated.")
             return redirect("preorders:operations-capacity", shipment_id)
+        for error in dict.fromkeys(errors):
+            messages.error(request, error)
     capacities = {
         capacity.product_id: capacity
         for capacity in shipment.capacities.select_related("product")
