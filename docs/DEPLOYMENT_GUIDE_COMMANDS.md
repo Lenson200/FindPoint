@@ -926,6 +926,65 @@ HTTP error; `/preorders/` must return `200`. A root-path `404` on the backend's
 direct `run.app` URL is expected because Django has no `/` route. Always use
 the `/preorders/` backend URL and `/` frontend URL for these checks.
 
+## 14. Deploy frontend and backend automatically on branch push
+
+The repository-root [`cloudbuild.yaml`](../cloudbuild.yaml) is the build file
+used by a GitHub push trigger. It:
+
+1. builds `backend/Dockerfile` and `frontend/Dockerfile`;
+2. pushes immutable images tagged with the Git commit SHA;
+3. updates and executes the existing `findpoint-migrate` job;
+4. deploys `findpoint-api`; and
+5. deploys `findpoint-web` only after the backend, migration and frontend image
+   are ready.
+
+The YAML cannot select a Git branch by itself. Configure the Cloud Build
+trigger to listen to pushes to `Presell` and to read
+`cloudbuild.yaml` from the repository. For the existing trigger, open
+**Cloud Build > Triggers**, edit the trigger, and set:
+
+| Trigger setting | Value |
+| --- | --- |
+| Event | Push to a branch |
+| Repository | `Lenson200/FindPoint` |
+| Branch | `^Presell$` |
+| Configuration | Cloud Build configuration file |
+| Location | Repository |
+| Cloud Build configuration file | `/cloudbuild.yaml` |
+| Region | `global` (matching the existing trigger) |
+
+Save the trigger, then commit and push `cloudbuild.yaml` to `Presell`. The
+trigger will read the file from the commit that caused the build.
+
+To create a separate correctly configured trigger from the command line:
+
+```bash
+gcloud builds triggers create github \
+  --project=findpoint-516520 \
+  --name=findpoint-deploy-presell \
+  --repo-owner=Lenson200 \
+  --repo-name=FindPoint \
+  --branch-pattern='^Presell$' \
+  --build-config=cloudbuild.yaml \
+  --region=global
+```
+
+Do not create this second trigger while the existing trigger is enabled,
+otherwise one push starts two deployments. Either update/delete the old
+trigger or disable it first.
+
+The Cloud Build service account must have permission to:
+
+- write Artifact Registry images;
+- deploy the two Cloud Run services and update/execute the migration job;
+- access the `findpoint-runner` service account; and
+- use the Cloud SQL and Secret Manager configuration already attached to the
+  services and migration job.
+
+When a build fails, inspect the failed step in **Cloud Build > History**. The
+step IDs are `build-backend`, `build-frontend`, `run-migrations`,
+`deploy-backend` and `deploy-frontend`, which identify the exact failure point.
+
 Use `Ctrl+Shift+R` in the browser after deployment to clear cached frontend
 assets.
 
