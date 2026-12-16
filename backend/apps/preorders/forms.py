@@ -47,6 +47,7 @@ class ProductForm(forms.ModelForm):
         fields = (
             "name",
             "sku",
+            "image",
             "country_of_origin",
             "box_weight_kg",
             "purchase_price_usd_per_kg",

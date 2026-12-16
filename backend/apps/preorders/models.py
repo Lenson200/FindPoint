@@ -13,6 +13,7 @@ User = get_user_model()
 class ProduceProduct(models.Model):
     name = models.CharField(max_length=180, unique=True)
     sku = models.CharField(max_length=40, unique=True)
+    image = models.CharField(max_length=240, blank=True)
     country_of_origin = models.CharField(max_length=100, blank=True)
     box_weight_kg = models.DecimalField(
         max_digits=8,

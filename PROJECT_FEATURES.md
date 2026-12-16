@@ -34,6 +34,7 @@
 | Status | Capability | Functional detail |
 |---|---|---|
 | ● | Wholesale catalogue | Coffee, tea, produce and dates in filterable product cards |
+| ● | Product image catalogue | Local product photography, image attribution and commercial pack specifications for the initial ten-produce range |
 | ● | Customer account entry | Branded sign-in UI connected to an authentication API |
 | ● | Order tracking entry | Reference-based status lookup interface |
 | ● | Business portals | Customer, supplier and tracking pathways |
@@ -47,6 +48,7 @@
 | ● | Order operations | Change fulfilment status, update tracking references and publish progress notes |
 | ● | Staff authentication | Session-based staff login, private route configuration and password changes |
 | ● | Weekly B2B produce pre-orders | Guest mobile ordering before weekly origin shipments, account-linked history, full-box and exact-weight policies |
+| ● | Customer quotation form link | Business portal opens the working customer pre-order form for product and quantity selection |
 | ● | Shipment capacity control | Planned, reserved and unallocated weekly product quantities with editable selling and purchase prices |
 | ● | Automated quotation workflow | Branded PDF quotations, 24/48-hour expiry, shipment deadlines, signed/PO/LPO/digital acceptance and audit trail |
 | ● | Credit and receivables control | Default QAR 1,000 credit profiles, Net 7/Net 15 approval, outstanding checks, invoices and payment receipts |
@@ -56,6 +58,34 @@
 | ○ | Online order checkout | Full commercial checkout and fulfilment workflow |
 | ○ | Payment gateway | Qatari payment gateway after compliance and legal sign-off |
 | ○ | ERP / inventory integration | Connector after source ERP and master-data mapping are selected |
+
+### How to access the pre-sell application
+
+- **Current working customer URL:**
+  [https://findpoint-api-64556029925.me-central1.run.app/preorders/](https://findpoint-api-64556029925.me-central1.run.app/preorders/).
+  Guest customers can browse open weekly shipments, see product images and
+  request quotations.
+- **Current working staff URL:**
+  [https://findpoint-api-64556029925.me-central1.run.app/preorders/operations/](https://findpoint-api-64556029925.me-central1.run.app/preorders/operations/).
+  Sign in with an authenticated staff or superuser account. The private
+  frontend operations workspace also includes a **Weekly pre-orders** link.
+- **Intended website URL after routing:**
+  [https://www.findpointco.com/preorders/](https://www.findpointco.com/preorders/).
+  The **Start customer quotation** card on
+  [https://www.findpointco.com/portals](https://www.findpointco.com/portals)
+  already points to this path.
+- **Routing still required:** configure the production load balancer to send
+  both `/preorders` and `/preorders/*` to the `findpoint-api` backend Cloud Run
+  service rather than to the Next.js frontend. Until that is complete, the
+  website paths return `404`; use the working backend URLs above.
+
+### Initial image-backed produce catalogue
+
+The first static catalogue set contains Purple Passion Fruit, Tree-Ripened
+Mangoes, Bird's Eye / Habanero Chilies, French Beans / Sugar Snaps, Matoke,
+Fresh Mushrooms, Arrowroots (Nduma), Hass Avocados, Sweet Potatoes and Fresh
+Herbs. Operations staff can replace each pre-order product's static image path
+when an official product photograph is ready.
 
 ## 4. Search, analytics & trust
 

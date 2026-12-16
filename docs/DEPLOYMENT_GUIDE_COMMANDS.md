@@ -34,7 +34,10 @@ For an existing clone:
 
 ```bash
 cd ~/FindPoint
-git pull origin main
+DEPLOY_BRANCH=Presell
+git fetch origin "$DEPLOY_BRANCH"
+git switch "$DEPLOY_BRANCH"
+git pull --ff-only origin "$DEPLOY_BRANCH"
 ```
 
 Commit source changes from a development checkout before building them in Cloud
@@ -42,12 +45,16 @@ Shell:
 
 ```bash
 cd /workspaces/FindPoint
+DEPLOY_BRANCH=Presell
 git add .
 git commit -m "Configure production deployment"
-git push origin main
+git push origin "$DEPLOY_BRANCH"
 ```
 
 Never commit `.env` files, database URLs, passwords, or other secrets.
+Replace `Presell` with the exact GitHub branch that contains the update. Cloud
+Shell will deploy only that branch; do not pull a different branch into it
+before running the regular deployment procedure.
 
 ## 2. Select the project and authenticate
 
@@ -496,7 +503,11 @@ Backend:
 
 ```bash
 cd ~/FindPoint
-git pull origin main
+DEPLOY_BRANCH=Presell
+git fetch origin "$DEPLOY_BRANCH"
+git switch "$DEPLOY_BRANCH"
+git pull --ff-only origin "$DEPLOY_BRANCH"
+test "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$DEPLOY_BRANCH")"
 
 gcloud builds submit backend \
   --project=findpoint-516520 \
@@ -757,6 +768,163 @@ Expected results:
   **Settings & access > Pending staff requests**.
 - `/preorders/` returns `200` after `/preorders` and `/preorders/*` are routed
   to the backend service in the load balancer.
+
+## 13. Verified regular deployment procedure
+
+Use this shorter procedure for normal releases. It uses the Cloud Build and
+Cloud Run commands verified during the successful pre-order release, while
+using immutable image tags so a failed build cannot reuse or accidentally
+replace a previously deployed image.
+
+Run the commands from Cloud Shell. `set -euo pipefail` stops the procedure when
+a command fails; do not deploy an image when its build or migration did not
+complete successfully.
+
+### 1. Prepare and identify the release
+
+```bash
+set -euo pipefail
+
+cd ~/FindPoint
+DEPLOY_BRANCH=Presell
+git fetch origin "$DEPLOY_BRANCH"
+git switch "$DEPLOY_BRANCH"
+git pull --ff-only origin "$DEPLOY_BRANCH"
+test "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$DEPLOY_BRANCH")"
+
+gcloud config set project findpoint-516520
+gcloud config set run/region me-central1
+
+RELEASE="$(date -u +%Y%m%d-%H%M%S)"
+BACKEND_IMAGE="me-central1-docker.pkg.dev/findpoint-516520/findpoint/backend:${RELEASE}"
+FRONTEND_IMAGE="me-central1-docker.pkg.dev/findpoint-516520/findpoint/frontend:${RELEASE}"
+
+test -f backend/apps/preorders/__init__.py
+printf 'Backend:  %s\nFrontend: %s\n' "$BACKEND_IMAGE" "$FRONTEND_IMAGE"
+```
+
+The file check prevents the original `ModuleNotFoundError: No module named
+'apps.preorders'` release failure. `DEPLOY_BRANCH` must exactly match the
+updated branch pushed to GitHub. This procedure builds only that branch:
+neither local uncommitted files nor another branch are included. If another
+branch is updated later, change `DEPLOY_BRANCH` before running the procedure.
+The equality check confirms Cloud Shell and GitHub refer to the same commit.
+
+### 2. Build the backend, migrate, then deploy
+
+```bash
+gcloud builds submit backend \
+  --project=findpoint-516520 \
+  --tag="$BACKEND_IMAGE"
+
+gcloud run jobs update findpoint-migrate \
+  --project=findpoint-516520 \
+  --region=me-central1 \
+  --image="$BACKEND_IMAGE"
+
+gcloud run jobs execute findpoint-migrate \
+  --project=findpoint-516520 \
+  --region=me-central1 \
+  --wait
+```
+
+Migrations run against the newly built image before any live traffic is routed
+to it. If either the job update or execution fails, stop and inspect the
+`findpoint-migrate` job logs before deploying.
+
+Deploy only after the migration job reports success:
+
+```bash
+gcloud run deploy findpoint-api \
+  --project=findpoint-516520 \
+  --region=me-central1 \
+  --image="$BACKEND_IMAGE" \
+  --port=8000 \
+  --service-account=findpoint-runner@findpoint-516520.iam.gserviceaccount.com \
+  --add-cloudsql-instances=findpoint-516520:me-central1:findpoint1 \
+  --update-env-vars="^|^DJANGO_DEBUG=false|DJANGO_ALLOWED_HOSTS=www.findpointco.com,findpoint-api-64556029925.me-central1.run.app|CORS_ALLOWED_ORIGINS=https://www.findpointco.com|CSRF_TRUSTED_ORIGINS=https://www.findpointco.com|DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend|DJANGO_EMAIL_HOST=smtp.gmail.com|DJANGO_EMAIL_PORT=587|DJANGO_EMAIL_HOST_USER=Findpointcotrading@gmail.com|DJANGO_EMAIL_USE_TLS=true|DJANGO_DEFAULT_FROM_EMAIL=FindPoint Operations <Findpointcotrading@gmail.com>|STAFF_PASSWORD_RESET_URL=https://www.findpointco.com/findpoint-ops-744111c5934cd4da99504b2b|GS_BUCKET_NAME=findpoint-preorder-uploads-findpoint-516520" \
+  --update-secrets="DJANGO_SECRET_KEY=findpoint-django-secret:latest,DATABASE_URL=findpoint-database-url:latest,DJANGO_EMAIL_HOST_PASSWORD=findpoint-smtp-password:latest" \
+  --allow-unauthenticated
+```
+
+### 3. Build and deploy the frontend
+
+The frontend uses build-time `NEXT_PUBLIC_*` values, so changing Cloud Run
+environment variables alone will not update them. Generate a Cloud Build file
+to avoid Cloud Shell versions that reject inline `--config=-`, then build in
+Cloud Build:
+
+```bash
+cat > cloudbuild-frontend.yaml <<EOF
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --no-cache
+      - --build-arg
+      - NEXT_PUBLIC_API_URL=https://www.findpointco.com/api/v1
+      - --build-arg
+      - NEXT_PUBLIC_SITE_URL=https://www.findpointco.com
+      - --build-arg
+      - NEXT_PUBLIC_WHATSAPP_NUMBER=97450419367
+      - --build-arg
+      - NEXT_PUBLIC_ADMIN_ROUTE=/findpoint-ops-744111c5934cd4da99504b2b
+      - -t
+      - ${FRONTEND_IMAGE}
+      - .
+images:
+  - ${FRONTEND_IMAGE}
+EOF
+
+gcloud builds submit frontend \
+  --project=findpoint-516520 \
+  --config=cloudbuild-frontend.yaml
+
+rm cloudbuild-frontend.yaml
+```
+
+Deploy only after `gcloud builds submit` reports `SUCCESS`:
+
+```bash
+gcloud run deploy findpoint-web \
+  --project=findpoint-516520 \
+  --region=me-central1 \
+  --image="$FRONTEND_IMAGE" \
+  --port=3000 \
+  --allow-unauthenticated
+```
+
+### 4. Verify the release
+
+```bash
+gcloud run services describe findpoint-api \
+  --project=findpoint-516520 \
+  --region=me-central1 \
+  --format='value(spec.template.spec.containers[0].image)'
+
+gcloud run services describe findpoint-web \
+  --project=findpoint-516520 \
+  --region=me-central1 \
+  --format='value(spec.template.spec.containers[0].image)'
+
+curl --fail --show-error --silent \
+  https://findpoint-api-64556029925.me-central1.run.app/preorders/ \
+  >/dev/null
+
+curl --fail --show-error --silent \
+  https://www.findpointco.com/ \
+  >/dev/null
+
+curl --fail --show-error --silent \
+  https://www.findpointco.com/api/v1/categories/ \
+  >/dev/null
+```
+
+The described backend and frontend image names should match the release
+variables printed above. The three `curl` commands should finish without an
+HTTP error; `/preorders/` must return `200`. A root-path `404` on the backend's
+direct `run.app` URL is expected because Django has no `/` route. Always use
+the `/preorders/` backend URL and `/` frontend URL for these checks.
 
 Use `Ctrl+Shift+R` in the browser after deployment to clear cached frontend
 assets.

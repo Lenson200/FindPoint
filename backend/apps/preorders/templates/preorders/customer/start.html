@@ -1,4 +1,5 @@
 {% extends "preorders/base.html" %}
+{% load static %}
 {% block content %}
 <section class="page-intro">
   <p class="eyebrow">{{ shipment.code }} · {{ shipment.origin_country }}</p>
@@ -14,6 +15,7 @@
     <div class="product-grid">
       {% for capacity in capacities %}
       <article class="product-card">
+        {% if capacity.product.image %}<img class="product-image" src="{% static capacity.product.image %}" alt="{{ capacity.product.name }}">{% endif %}
         <span class="product-code">{{ capacity.product.sku }}</span>
         <h3>{{ capacity.product.name }}</h3>
         <p>{{ capacity.product.box_weight_kg|floatformat:2 }} kg per box · QAR {{ capacity.price_per_kg|floatformat:2 }}/kg</p>

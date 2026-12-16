@@ -28,7 +28,12 @@ export function Catalogue(){
   useEffect(()=>{
     fetch(`${process.env.NEXT_PUBLIC_API_URL||"http://localhost:8000/api/v1"}/products/`)
       .then(async response=>{if(!response.ok)throw new Error("Catalogue service unavailable");return response.json();})
-      .then(data=>{if(Array.isArray(data.results))setItems(data.results);})
+      .then(data=>{
+        if(Array.isArray(data.results)){
+          const staticNames=new Set(products.map(product=>product.name.toLowerCase()));
+          setItems([...products,...data.results.filter((item:CatalogueProduct)=>!staticNames.has(item.name.toLowerCase()))]);
+        }
+      })
       .catch(()=>{reportClientError("catalogue-load");setCatalogueError(en?"The live catalogue is temporarily unavailable; featured supply categories are shown.":"الدليل المباشر غير متاح مؤقتاً؛ تُعرض فئات التوريد المميزة.");});
   },[en]);
   const categoryValues=[...new Set(items.map(item=>item.category))];
