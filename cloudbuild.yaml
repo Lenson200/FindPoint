@@ -1,0 +1,104 @@
+steps:
+  - id: build-backend
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --file=backend/Dockerfile
+      - --tag=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/backend:$COMMIT_SHA
+      - backend
+
+  - id: build-frontend
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --file=frontend/Dockerfile
+      - --build-arg=NEXT_PUBLIC_API_URL=https://www.findpointco.com/api/v1
+      - --build-arg=NEXT_PUBLIC_SITE_URL=https://www.findpointco.com
+      - --build-arg=NEXT_PUBLIC_WHATSAPP_NUMBER=97450419367
+      - --build-arg=NEXT_PUBLIC_ADMIN_ROUTE=/findpoint-ops-744111c5934cd4da99504b2b
+      - --tag=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/frontend:$COMMIT_SHA
+      - frontend
+
+  - id: push-backend
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/backend:$COMMIT_SHA
+    waitFor:
+      - build-backend
+
+  - id: push-frontend
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/frontend:$COMMIT_SHA
+    waitFor:
+      - build-frontend
+
+  - id: update-migration-job
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:stable
+    entrypoint: gcloud
+    args:
+      - run
+      - jobs
+      - update
+      - findpoint-migrate
+      - --project=$PROJECT_ID
+      - --region=${_REGION}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/backend:$COMMIT_SHA
+    waitFor:
+      - push-backend
+
+  - id: run-migrations
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:stable
+    entrypoint: gcloud
+    args:
+      - run
+      - jobs
+      - execute
+      - findpoint-migrate
+      - --project=$PROJECT_ID
+      - --region=${_REGION}
+      - --wait
+    waitFor:
+      - update-migration-job
+
+  - id: deploy-backend
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:stable
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - findpoint-api
+      - --project=$PROJECT_ID
+      - --region=${_REGION}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/backend:$COMMIT_SHA
+      - --port=8000
+      - --quiet
+    waitFor:
+      - run-migrations
+
+  - id: deploy-frontend
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:stable
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - findpoint-web
+      - --project=$PROJECT_ID
+      - --region=${_REGION}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/frontend:$COMMIT_SHA
+      - --port=3000
+      - --quiet
+    waitFor:
+      - push-frontend
+      - deploy-backend
+
+substitutions:
+  _REGION: me-central1
+  _REPOSITORY: findpoint
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: 2400s
