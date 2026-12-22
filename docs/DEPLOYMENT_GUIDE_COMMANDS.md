@@ -391,6 +391,8 @@ pathMatchers:
     - /api/v1/*
     - /findpoint-admin-9e7c2d4a81b6f305c2a94e71
     - /findpoint-admin-9e7c2d4a81b6f305c2a94e71/*
+    - /customer/preorders
+    - /customer/preorders/*
     - /preorders
     - /preorders/*
     - /static
@@ -756,7 +758,7 @@ curl -sS \
 grep -o 'New staff? Request access'
 
 curl -I \
-  https://www.findpointco.com/preorders/
+  https://www.findpointco.com/customer/preorders/
 ```
 
 Expected results:
@@ -766,8 +768,8 @@ Expected results:
 - Staff registration accepts only `@findpointco.com` addresses.
 - New staff accounts remain inactive until a superuser approves them from
   **Settings & access > Pending staff requests**.
-- `/preorders/` returns `200` after `/preorders` and `/preorders/*` are routed
-  to the backend service in the load balancer.
+- `/customer/preorders/` returns `200` after `/customer/preorders` and
+  `/customer/preorders/*` are routed to the backend service in the load balancer.
 
 ## 13. Verified regular deployment procedure
 
@@ -908,7 +910,7 @@ gcloud run services describe findpoint-web \
   --format='value(spec.template.spec.containers[0].image)'
 
 curl --fail --show-error --silent \
-  https://findpoint-api-64556029925.me-central1.run.app/preorders/ \
+  https://www.findpointco.com/customer/preorders/ \
   >/dev/null
 
 curl --fail --show-error --silent \
@@ -922,9 +924,7 @@ curl --fail --show-error --silent \
 
 The described backend and frontend image names should match the release
 variables printed above. The three `curl` commands should finish without an
-HTTP error; `/preorders/` must return `200`. A root-path `404` on the backend's
-direct `run.app` URL is expected because Django has no `/` route. Always use
-the `/preorders/` backend URL and `/` frontend URL for these checks.
+HTTP error; `/customer/preorders/` must return `200`.
 
 ## 14. Deploy frontend and backend automatically on branch push
 

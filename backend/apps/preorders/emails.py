@@ -7,7 +7,11 @@ from .pdf import quotation_pdf
 
 def send_quotation(request, quotation, pdf_content=None):
     relative_url = reverse("preorders:quotation", args=[quotation.reference, quotation.access_token])
-    quote_url = request.build_absolute_uri(relative_url)
+    quote_url = (
+        f"{settings.PUBLIC_SITE_URL}{relative_url}"
+        if settings.PUBLIC_SITE_URL
+        else request.build_absolute_uri(relative_url)
+    )
     email = EmailMessage(
         f"Quotation {quotation.reference} - FindPoint Trading & Services",
         (

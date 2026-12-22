@@ -126,14 +126,16 @@ gcloud run deploy findpoint-api \
   --port 8000 \
   --service-account SERVICE_ACCOUNT_EMAIL \
   --set-cloudsql-instances findpoint-516520:me-central1:findpoint1 \
-  --set-env-vars "DJANGO_DEBUG=false,DJANGO_ALLOWED_HOSTS=www.findpointco.com,CORS_ALLOWED_ORIGINS=https://www.findpointco.com,CSRF_TRUSTED_ORIGINS=https://www.findpointco.com" \
+  --set-env-vars "DJANGO_DEBUG=false,DJANGO_ALLOWED_HOSTS=findpointco.com,www.findpointco.com,findpoint-api-64556029925.me-central1.run.app,CORS_ALLOWED_ORIGINS=https://www.findpointco.com,CSRF_TRUSTED_ORIGINS=https://www.findpointco.com" \
   --set-secrets "DJANGO_SECRET_KEY=findpoint-django-secret:latest,DATABASE_URL=findpoint-database-url:latest" \
   --allow-unauthenticated
 ```
 
 Configure the production SMTP host, port, credentials, TLS mode and sender in
 Cloud Run so staff password-reset emails can be delivered. Store SMTP
-credentials in Secret Manager. Set `STAFF_PASSWORD_RESET_URL` to the private
+credentials in Secret Manager. For Gmail, `findpoint-smtp-password` must contain
+a Google account app password, not the normal account password. Set
+`STAFF_PASSWORD_RESET_URL` to the private
 operations URL. Password reset links expire after one hour and work once.
 Set `DJANGO_ADMIN_PATH` to the single path segment for Django Admin (for
 example, `findpoint-admin-9e7c2d4a81b6f305c2a94e71`) and route that path and
@@ -213,7 +215,11 @@ The custom staff workspace is then available at
    backend service for each NEG.
 3. Configure the host `www.findpointco.com` and route `/api/v1` and
    `/api/v1/*`, the configured `DJANGO_ADMIN_PATH` and its `/*` subpaths,
-   `/preorders` and `/preorders/*`, and `/static/*` to the backend.
+   `/customer/preorders` and `/customer/preorders/*`, `/preorders` and
+   `/preorders/*` (legacy redirects), and `/static/*` to the backend.
+   The Next.js service also proxies both pre-order namespaces server-side, so
+   customers retain the canonical public hostname even before the URL-map
+   path rules are updated.
    Route all other paths, including `/api/client-errors`, to the frontend.
 4. Configure an HTTPS frontend on port 443 using the reserved IP and a
    Google-managed certificate for `www.findpointco.com`. Configure HTTP port
@@ -282,3 +288,205 @@ and [sitemap guidance](https://developers.google.com/search/docs/crawling-indexi
    object access, and set `GS_BUCKET_NAME` on `findpoint-api`. The application
    then stores signed quotations and PO/LPO uploads with
    `GoogleCloudStorage`.
+
+## 8. Upload the latest release to GitHub and redeploy
+
+Run all commands from the repository root. Replace `Presell` below with the
+branch connected to the production Cloud Build trigger if a different branch is
+used.
+
+### Step 1: Confirm the release branch and environment
+
+```bash
+git branch --show-current
+git remote -v
+gcloud config get-value project
+gcloud config get-value run/region
+```
+
+Expected values:
+
+- Branch: `Presell` (or the configured production deployment branch).
+- Remote: `origin` pointing to `https://github.com/Lenson200/FindPoint`.
+- Project: `findpoint-516520`.
+- Region: `me-central1`.
+
+If needed, select the project and region:
+
+```bash
+gcloud config set project findpoint-516520
+gcloud config set run/region me-central1
+```
+
+### Step 2: Review the files and do not commit secrets
+
+```bash
+git status --short
+git diff --check
+git diff --stat
+git diff
+```
+
+Confirm that real SMTP passwords, database URLs, service-account keys, access
+tokens, downloaded credentials, and populated `.env` files are absent. Only
+`.env.example` files may be committed. The SMTP password belongs in Secret
+Manager, not in GitHub or `cloudbuild.yaml`.
+
+### Step 3: Run the backend validation
+
+```bash
+cd backend
+python manage.py test apps.preorders.tests.test_workflow -v 1
+python manage.py check
+cd ..
+```
+
+Both commands must finish successfully. The expected preorder result is all
+tests passing with no Django system-check issues.
+
+### Step 4: Build the frontend
+
+```bash
+cd frontend
+npm ci
+npm run build
+cd ..
+```
+
+The build must complete without TypeScript or Next.js build errors.
+
+### Step 5: Commit all intended release files
+
+First review the file list again:
+
+```bash
+git status --short
+```
+
+Stage and commit the implementation, routing, configuration, test, and
+documentation changes:
+
+```bash
+git add PROJECT_FEATURES.md backend cloudbuild.yaml docs frontend
+git diff --cached --check
+git diff --cached --stat
+git commit \
+  -m "Fix quotation delivery and canonical preorder routing" \
+  -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+```
+
+If Git reports that an existing local change is unrelated, remove only that
+specific file from staging with `git restore --staged <path>` before committing.
+
+### Step 6: Push the release to GitHub
+
+```bash
+git push origin Presell
+```
+
+If this branch is not the production trigger branch, replace `Presell` in the
+push command. Push only a branch or pull request intended for production.
+
+### Step 7: Confirm the Cloud Build deployment
+
+If a GitHub push trigger is configured for the branch, open:
+
+```text
+https://console.cloud.google.com/cloud-build/builds?project=findpoint-516520
+```
+
+Wait for every `cloudbuild.yaml` step to succeed:
+
+1. Build and push the backend and frontend images.
+2. Update and execute the `findpoint-migrate` job.
+3. Deploy `findpoint-api`.
+4. Deploy `findpoint-web`.
+
+If no push trigger is configured, submit the current commit manually:
+
+```bash
+RELEASE_SHA="$(git rev-parse HEAD)"
+gcloud builds submit \
+  --project=findpoint-516520 \
+  --config=cloudbuild.yaml \
+  --substitutions="COMMIT_SHA=${RELEASE_SHA}" \
+  .
+```
+
+Do not run the trigger and the manual submission for the same commit unless a
+second deployment is intentionally required.
+
+### Step 8: Verify the deployed revisions
+
+```bash
+gcloud run services describe findpoint-api \
+  --project=findpoint-516520 \
+  --region=me-central1 \
+  --format='yaml(status.latestReadyRevisionName,status.url)'
+
+gcloud run services describe findpoint-web \
+  --project=findpoint-516520 \
+  --region=me-central1 \
+  --format='yaml(status.latestReadyRevisionName,status.url)'
+```
+
+Confirm that the displayed revisions are ready and correspond to the new
+deployment.
+
+### Step 9: Test every public preorder route
+
+Run:
+
+```bash
+curl -L -I https://www.findpointco.com/customer/preorders/
+curl -I https://www.findpointco.com/api/v1/categories/
+curl -I https://www.findpointco.com/customer/preorders/operations/
+curl -I https://www.findpointco.com/preorders/
+```
+
+Expected results:
+
+- `/customer/preorders/` returns the customer shipment page.
+- `/api/v1/categories/` returns the backend API response.
+- `/customer/preorders/operations/` redirects to staff authentication when
+  unauthenticated.
+- `/preorders/` permanently redirects to `/customer/preorders/`.
+- No customer URL or redirect contains the `run.app` hostname.
+
+### Step 10: Test the complete customer workflow
+
+1. Open `https://www.findpointco.com/customer/preorders/`.
+2. Select an open shipment and create a test quotation.
+3. Edit the quantities and confirm capacity decreases or increases correctly.
+4. Generate the quotation PDF.
+5. Confirm the quotation remains available if email delivery fails.
+6. Confirm the generated email contains a
+   `https://www.findpointco.com/customer/preorders/quotations/...` link.
+7. Upload a signed quotation or PO and submit acceptance.
+8. Sign in to operations and open the quotation.
+9. Download the acceptance document and confirm it opens correctly.
+10. Confirm all browser URLs remain under `www.findpointco.com`.
+
+### Step 11: Check production logs
+
+```bash
+gcloud logging read \
+  'resource.type="cloud_run_revision" AND resource.labels.service_name="findpoint-api"' \
+  --project=findpoint-516520 \
+  --limit=50 \
+  --freshness=30m \
+  --format='table(timestamp,severity,textPayload,jsonPayload.exception,jsonPayload.status)'
+```
+
+Check for new `DisallowedHost`, SMTP authentication, PDF-generation, Cloud
+Storage permission, or missing-object errors. Existing events from before the
+deployment do not indicate that the new revision is failing.
+
+### Step 12: Complete the release
+
+Record the Git commit, Cloud Build ID, both ready Cloud Run revisions, and the
+date in the release notes. If all Step 9-11 tests pass, direct customers to:
+
+```text
+https://www.findpointco.com/customer/preorders/
+```

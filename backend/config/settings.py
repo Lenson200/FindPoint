@@ -25,9 +25,23 @@ DJANGO_ADMIN_PATH = os.getenv(
 if not DJANGO_ADMIN_PATH or "/" in DJANGO_ADMIN_PATH:
     raise ValueError("DJANGO_ADMIN_PATH must be a non-empty path segment")
 DJANGO_ADMIN_LOGIN_URL = f"/{DJANGO_ADMIN_PATH}/login/"
-ALLOWED_HOSTS = csv_setting(
+PUBLIC_SITE_URL = os.getenv(
+    "PUBLIC_SITE_URL", "https://www.findpointco.com"
+).rstrip("/")
+PREORDERS_PUBLIC_URL = f"{PUBLIC_SITE_URL}/customer/preorders/"
+configured_allowed_hosts = csv_setting(
     "DJANGO_ALLOWED_HOSTS",
     "localhost,127.0.0.1,effective-invention-vx4qw955qg9fp95r-8000.app.github.dev",
+)
+ALLOWED_HOSTS = list(
+    dict.fromkeys(
+        configured_allowed_hosts
+        + [
+            "findpointco.com",
+            "www.findpointco.com",
+            "findpoint-api-64556029925.me-central1.run.app",
+        ]
+    )
 )
 
 INSTALLED_APPS = [
@@ -142,6 +156,8 @@ EMAIL_PORT = int(os.getenv("DJANGO_EMAIL_PORT", "25"))
 EMAIL_HOST_USER = os.getenv("DJANGO_EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("DJANGO_EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = os.getenv("DJANGO_EMAIL_USE_TLS", "false").lower() == "true"
+EMAIL_USE_SSL = os.getenv("DJANGO_EMAIL_USE_SSL", "false").lower() == "true"
+EMAIL_TIMEOUT = int(os.getenv("DJANGO_EMAIL_TIMEOUT", "15"))
 DEFAULT_FROM_EMAIL = os.getenv(
     "DJANGO_DEFAULT_FROM_EMAIL", "FindPoint Operations <no-reply@findpointco.com>"
 )

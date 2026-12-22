@@ -1,10 +1,13 @@
 from datetime import timedelta
 from decimal import Decimal
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -14,6 +17,7 @@ from apps.preorders.models import (
     Invoice,
     ProduceProduct,
     Quotation,
+    QuotationAcceptance,
     QuotationLine,
     SalesOrder,
     ShipmentWeek,
@@ -212,6 +216,11 @@ class PreorderCustomerFlowTests(TestCase):
         self.assertEqual(quotation.status, Quotation.Status.ISSUED)
         self.assertEqual(len(mail.outbox), 1)
         self.assertTrue(mail.outbox[0].attachments)
+        self.assertIn(
+            "https://www.findpointco.com/customer/preorders/quotations/",
+            mail.outbox[0].body,
+        )
+        self.assertNotIn("run.app", mail.outbox[0].body)
 
         pdf = self.client.get(
             reverse(
@@ -222,6 +231,24 @@ class PreorderCustomerFlowTests(TestCase):
         self.assertEqual(pdf.status_code, 200)
         self.assertEqual(pdf["Content-Type"], "application/pdf")
         self.assertTrue(pdf.content.startswith(b"%PDF"))
+
+    def test_legacy_preorder_urls_redirect_to_customer_route(self):
+        response = self.client.get("/preorders/shipments/123/?source=portal")
+
+        self.assertRedirects(
+            response,
+            "https://www.findpointco.com/customer/preorders/shipments/123/?source=portal",
+            status_code=301,
+            fetch_redirect_response=False,
+        )
+
+    def test_generated_preorder_urls_use_customer_route(self):
+        url = reverse("preorders:start", args=[self.shipment.pk])
+
+        self.assertEqual(
+            url,
+            f"/customer/preorders/shipments/{self.shipment.pk}/",
+        )
 
     def test_quotation_pdf_generation_does_not_require_logo_file(self):
         draft = self.client.post(
@@ -436,6 +463,60 @@ class PreorderCustomerFlowTests(TestCase):
         self.assertEqual(quotation.acceptance.quotation_version, quotation.version)
         self.assertEqual(quotation.acceptance.accepted_name, "Operations Buyer")
         self.assertEqual(quotation.acceptance.user_agent, "mobile-browser")
+
+    def test_staff_downloads_acceptance_document_from_storage(self):
+        staff = User.objects.create_superuser(
+            "acceptance-admin",
+            "acceptance@findpointco.com",
+            "secure-admin-password-4",
+        )
+        self.client.force_login(staff)
+        quotation = Quotation.objects.create(
+            shipment=self.shipment,
+            company_name="Green Market",
+            contact_name="Operations Buyer",
+            contact_email="buyer@greenmarket.example",
+            customer_email="buyer@greenmarket.example",
+            phone="+97451112222",
+            delivery_address="Doha",
+            status=Quotation.Status.ACCEPTED,
+        )
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            QuotationAcceptance.objects.create(
+                quotation=quotation,
+                method=QuotationAcceptance.Method.SIGNED_QUOTATION,
+                accepted_name="Operations Buyer",
+                designation="Purchasing Manager",
+                company_name="Green Market",
+                accepted_terms="Accepted terms",
+                quotation_version=quotation.version,
+                document=SimpleUploadedFile(
+                    "accepted.pdf", b"%PDF-test-document", content_type="application/pdf"
+                ),
+            )
+
+            response = self.client.get(
+                reverse(
+                    "preorders:operations-acceptance-document",
+                    args=[quotation.pk],
+                )
+            )
+
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(
+                response["Content-Disposition"].startswith(
+                    'attachment; filename="accepted.pdf"'
+                )
+            )
+            self.assertEqual(b"".join(response.streaming_content), b"%PDF-test-document")
+
+    def test_production_domains_are_allowed_even_with_environment_overrides(self):
+        self.assertIn("findpointco.com", settings.ALLOWED_HOSTS)
+        self.assertIn("www.findpointco.com", settings.ALLOWED_HOSTS)
+        self.assertIn(
+            "findpoint-api-64556029925.me-central1.run.app",
+            settings.ALLOWED_HOSTS,
+        )
 
     def test_staff_capacity_page_loads_and_updates_atomically(self):
         staff = User.objects.create_superuser(

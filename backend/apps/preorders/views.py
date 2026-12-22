@@ -8,10 +8,11 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q, Sum
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from google.api_core.exceptions import GoogleAPIError
 
 from .forms import AcceptanceForm, ProductForm, QuotationDetailsForm, ShipmentForm
 from .models import (
@@ -471,6 +472,36 @@ def quotation_review(request, quotation_id):
         request,
         "preorders/operations/quotation_review.html",
         {"quotation": quotation},
+    )
+
+
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
+def acceptance_document_download(request, quotation_id):
+    quotation = get_object_or_404(
+        Quotation.objects.select_related("acceptance"), pk=quotation_id
+    )
+    try:
+        acceptance = quotation.acceptance
+    except QuotationAcceptance.DoesNotExist:
+        return HttpResponse("No acceptance evidence is available.", status=404)
+    if not acceptance.document:
+        return HttpResponse("No acceptance evidence is available.", status=404)
+    try:
+        document = acceptance.document.open("rb")
+    except (FileNotFoundError, OSError, GoogleAPIError):
+        logger.exception(
+            "Acceptance document for quotation %s could not be opened",
+            quotation.reference,
+        )
+        return HttpResponse(
+            "The uploaded acceptance document is unavailable. "
+            "Contact the customer to upload it again.",
+            status=404,
+        )
+    return FileResponse(
+        document,
+        as_attachment=True,
+        filename=acceptance.document.name.rsplit("/", 1)[-1],
     )
 
 

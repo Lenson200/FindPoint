@@ -23,6 +23,7 @@ urlpatterns = [
     path("operations/shipments/<int:shipment_id>/supplier-po.pdf", views.supplier_purchase_download, name="operations-supplier-po"),
     path("operations/quotations/", views.quotation_queue, name="operations-quotations"),
     path("operations/quotations/<int:quotation_id>/", views.quotation_review, name="operations-quotation"),
+    path("operations/quotations/<int:quotation_id>/acceptance-document/", views.acceptance_document_download, name="operations-acceptance-document"),
     path("operations/orders/<int:order_id>/", views.order_tracking, name="operations-order"),
     path("operations/orders/<int:order_id>/confirmation.pdf", views.sales_order_download, name="operations-order-pdf"),
     path("operations/orders/<int:order_id>/delivery-note.pdf", views.delivery_note_download, name="operations-delivery-note"),

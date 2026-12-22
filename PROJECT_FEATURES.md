@@ -61,23 +61,19 @@
 
 ### How to access the pre-sell application
 
-- **Current working customer URL:**
-  [https://findpoint-api-64556029925.me-central1.run.app/preorders/](https://findpoint-api-64556029925.me-central1.run.app/preorders/).
+- **Customer URL:**
+  [https://www.findpointco.com/customer/preorders/](https://www.findpointco.com/customer/preorders/).
   Guest customers can browse open weekly shipments, see product images and
   request quotations.
-- **Current working staff URL:**
-  [https://findpoint-api-64556029925.me-central1.run.app/preorders/operations/](https://findpoint-api-64556029925.me-central1.run.app/preorders/operations/).
+- **Staff URL:**
+  [https://www.findpointco.com/customer/preorders/operations/](https://www.findpointco.com/customer/preorders/operations/).
   Sign in with an authenticated staff or superuser account. The private
   frontend operations workspace also includes a **Weekly pre-orders** link.
-- **Intended website URL after routing:**
-  [https://www.findpointco.com/preorders/](https://www.findpointco.com/preorders/).
-  The **Start customer quotation** card on
+- The **Start customer quotation** card on
   [https://www.findpointco.com/portals](https://www.findpointco.com/portals)
   already points to this path.
-- **Routing still required:** configure the production load balancer to send
-  both `/preorders` and `/preorders/*` to the `findpoint-api` backend Cloud Run
-  service rather than to the Next.js frontend. Until that is complete, the
-  website paths return `404`; use the working backend URLs above.
+- The load balancer routes `/customer/preorders` and its subpaths to the
+  backend. Legacy `/preorders` links permanently redirect to the customer URL.
 
 ### Initial image-backed produce catalogue
 
