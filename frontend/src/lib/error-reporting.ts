@@ -8,7 +8,8 @@ export type ClientErrorSource =
   | "enquiry-submit"
   | "account-signin"
   | "catalogue-load"
-  | "tracking-request";
+  | "tracking-request"
+  | "preorder-request";
 
 let reportsSent = 0;
 

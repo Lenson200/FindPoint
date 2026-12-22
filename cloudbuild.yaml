@@ -76,7 +76,6 @@ steps:
       - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/backend:$COMMIT_SHA
       - --port=8000
       - --update-env-vars=DJANGO_DEBUG=false,PUBLIC_SITE_URL=https://www.findpointco.com,DJANGO_ALLOWED_HOSTS=findpointco.com,www.findpointco.com,findpoint-api-64556029925.me-central1.run.app,CORS_ALLOWED_ORIGINS=https://www.findpointco.com,CSRF_TRUSTED_ORIGINS=https://www.findpointco.com,DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend,DJANGO_EMAIL_HOST=smtp.gmail.com,DJANGO_EMAIL_PORT=587,DJANGO_EMAIL_HOST_USER=Findpointcotrading@gmail.com,DJANGO_EMAIL_USE_TLS=true,DJANGO_EMAIL_TIMEOUT=15,DJANGO_DEFAULT_FROM_EMAIL=FindPoint Operations <Findpointcotrading@gmail.com>,GS_BUCKET_NAME=findpoint-preorder-uploads-findpoint-516520
-      - --update-secrets=DJANGO_EMAIL_HOST_PASSWORD=findpoint-smtp-password:latest
       - --quiet
     waitFor:
       - run-migrations

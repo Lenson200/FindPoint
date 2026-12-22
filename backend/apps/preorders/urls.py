@@ -6,6 +6,7 @@ app_name = "preorders"
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("client-errors/", views.client_error, name="client-error"),
     path("shipments/<int:shipment_id>/", views.start_quotation, name="start"),
     path("quotations/<str:reference>/<uuid:token>/", views.quotation_detail, name="quotation"),
     path("quotations/<str:reference>/<uuid:token>/pdf/", views.quotation_download, name="quotation-pdf"),

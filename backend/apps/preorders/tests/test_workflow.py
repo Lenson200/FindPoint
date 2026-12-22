@@ -1,5 +1,6 @@
 from datetime import timedelta
 from decimal import Decimal
+import json
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -184,6 +185,32 @@ class PreorderCustomerFlowTests(TestCase):
             f"quantity_{self.capacity.pk}": "37",
             f"policy_{self.capacity.pk}": QuotationLine.OrderingPolicy.FULL_BOX,
         }
+
+    @override_settings(ALLOWED_HOSTS=["testserver"])
+    def test_preorder_client_errors_are_logged_without_exposing_details(self):
+        with patch("apps.preorders.views.client_error_logger.error") as logger:
+            response = self.client.post(
+                reverse("preorders:client-error"),
+                data=json.dumps({"source": "preorder-form-error"}),
+                content_type="application/json",
+                HTTP_ORIGIN="http://testserver",
+            )
+
+        self.assertEqual(response.status_code, 204)
+        logger.assert_called_once()
+        self.assertEqual(
+            logger.call_args.kwargs["extra"]["client_source"],
+            "preorder-form-error",
+        )
+
+    def test_preorder_client_error_rejects_unknown_sources(self):
+        response = self.client.post(
+            reverse("preorders:client-error"),
+            data=json.dumps({"source": "arbitrary-error", "message": "secret"}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400)
 
     def test_guest_reviews_rounding_then_receives_pdf_and_email(self):
         draft = self.client.post(

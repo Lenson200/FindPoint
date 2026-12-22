@@ -1,6 +1,7 @@
 const sources = new Set([
   "window-error", "unhandled-rejection", "react-boundary", "operations-request",
   "enquiry-submit", "account-signin", "catalogue-load", "tracking-request",
+  "preorder-request",
 ]);
 
 export async function POST(request: Request) {
@@ -32,6 +33,13 @@ export async function POST(request: Request) {
     typeof body !== "object" || body === null || !("source" in body) ||
     typeof body.source !== "string" || !sources.has(body.source)
   ) return new Response(null, { status: 400 });
-  console.error(JSON.stringify({ severity: "ERROR", event: "client_error", source: body.source }));
+  console.error(JSON.stringify({
+    severity: "ERROR",
+    event: "client_error",
+    source: body.source,
+    path: request.headers.get("referer")
+      ? new URL(request.headers.get("referer")!).pathname
+      : null,
+  }));
   return new Response(null, { status: 204 });
 }

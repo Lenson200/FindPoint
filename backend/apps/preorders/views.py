@@ -1,3 +1,4 @@
+import json
 import logging
 from decimal import Decimal, InvalidOperation
 from smtplib import SMTPException
@@ -12,6 +13,7 @@ from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
 from google.api_core.exceptions import GoogleAPIError
 
 from .forms import AcceptanceForm, ProductForm, QuotationDetailsForm, ShipmentForm
@@ -45,6 +47,7 @@ from .services import (
 from .emails import send_quotation
 
 logger = logging.getLogger(__name__)
+client_error_logger = logging.getLogger("apps.preorders.client")
 
 
 def staff_only(user):
@@ -61,6 +64,36 @@ def home(request):
         "preorders/customer/home.html",
         {"shipments": open_weeks, "account": request.user if request.user.is_authenticated else None},
     )
+
+
+@csrf_exempt
+def client_error(request):
+    if request.method != "POST":
+        return HttpResponse(status=405)
+    content_length = request.META.get("CONTENT_LENGTH")
+    if content_length and int(content_length) > 512:
+        return HttpResponse(status=413)
+    try:
+        body = json.loads(request.body or b"{}")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return HttpResponse(status=400)
+    source = body.get("source") if isinstance(body, dict) else None
+    if source not in {
+        "window-error",
+        "unhandled-rejection",
+        "preorder-form-error",
+    }:
+        return HttpResponse(status=400)
+    origin = request.headers.get("Origin")
+    if origin:
+        expected = f"{request.scheme}://{request.get_host()}"
+        if origin.rstrip("/") != expected:
+            return HttpResponse(status=403)
+    client_error_logger.error(
+        "Preorder client error",
+        extra={"request": request, "client_source": source},
+    )
+    return HttpResponse(status=204)
 
 
 def start_quotation(request, shipment_id):

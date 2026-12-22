@@ -28,6 +28,28 @@
     <span>FindPoint Trading &amp; Services</span>
     <span>Weekly imports, clear quantities, dependable delivery.</span>
   </footer>
+  <script>
+    (() => {
+      let reports = 0;
+      const report = (source) => {
+        if (reports >= 10) return;
+        reports += 1;
+        fetch("{% url 'preorders:client-error' %}", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({source}),
+          keepalive: true
+        }).catch(() => {});
+      };
+      window.addEventListener("error", () => report("window-error"));
+      window.addEventListener("unhandledrejection", () => report("unhandled-rejection"));
+      document.addEventListener("submit", (event) => {
+        if (!event.target.checkValidity || !event.target.checkValidity()) {
+          report("preorder-form-error");
+        }
+      });
+    })();
+  </script>
 </body>
 </html>
 

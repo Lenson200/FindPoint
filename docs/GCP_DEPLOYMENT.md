@@ -416,6 +416,22 @@ gcloud builds submit \
 Do not run the trigger and the manual submission for the same commit unless a
 second deployment is intentionally required.
 
+The Cloud Build deployment intentionally does not recreate the SMTP secret
+mapping because secret permission failures can block every revision. Create the
+mapping once outside Cloud Build:
+
+```bash
+gcloud run services update findpoint-api \
+  --project=findpoint-516520 \
+  --region=me-central1 \
+  --update-secrets=DJANGO_EMAIL_HOST_PASSWORD=findpoint-smtp-password:latest
+```
+
+Cloud Build preserves that secret mapping when it deploys later images. Confirm
+that `findpoint-smtp-password` is active and that the Cloud Run runtime service
+account can access it. The secret value must be a Gmail app password, not the
+normal account password.
+
 ### Step 8: Verify the deployed revisions
 
 ```bash
@@ -483,6 +499,28 @@ gcloud logging read \
 Check for new `DisallowedHost`, SMTP authentication, PDF-generation, Cloud
 Storage permission, or missing-object errors. Existing events from before the
 deployment do not indicate that the new revision is failing.
+
+Browser-side failures are logged by `/api/client-errors` as structured
+`client_error` events. Review them separately from backend failures:
+
+```bash
+gcloud logging read \
+  'resource.type="cloud_run_revision" AND resource.labels.service_name="findpoint-web" AND jsonPayload.event="client_error"' \
+  --project=findpoint-516520 \
+  --limit=50 \
+  --freshness=30m
+```
+
+For a failed Cloud Build, inspect the exact failed step before redeploying:
+
+```bash
+gcloud builds log BUILD_ID \
+  --project=findpoint-516520
+```
+
+Replace `BUILD_ID` with the failed ID, for example
+`ab6ece78-a4e6-4bd1-ac0a-346e4c2a40f8`. Correct the reported build/deploy step
+first; do not repeatedly submit identical builds.
 
 ### Step 12: Complete the release
 
