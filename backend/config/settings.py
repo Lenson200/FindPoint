@@ -62,6 +62,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "config.middleware.PreorderTrailingSlashMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "config.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",

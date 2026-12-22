@@ -1,3 +1,25 @@
+from django.urls import Resolver404, resolve
+
+
+class PreorderTrailingSlashMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        path = request.path_info
+        if (
+            path.startswith(("/customer/preorders/", "/preorders/"))
+            and not path.endswith("/")
+        ):
+            try:
+                resolve(f"{path}/")
+            except Resolver404:
+                pass
+            else:
+                request.path_info = f"{path}/"
+        return self.get_response(request)
+
+
 class CorsMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response

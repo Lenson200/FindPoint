@@ -18,7 +18,7 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/customer/preorders/:path*",
-        destination: `${preordersBackend}/customer/preorders/:path*`,
+        destination: `${preordersBackend}/customer/preorders/:path*/`,
       },
       {
         source: "/preorders",
@@ -26,7 +26,7 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/preorders/:path*",
-        destination: `${preordersBackend}/preorders/:path*`,
+        destination: `${preordersBackend}/preorders/:path*/`,
       },
     ];
   },

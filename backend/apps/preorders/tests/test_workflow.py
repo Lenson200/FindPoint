@@ -277,6 +277,13 @@ class PreorderCustomerFlowTests(TestCase):
             f"/customer/preorders/shipments/{self.shipment.pk}/",
         )
 
+    def test_preorder_backend_accepts_proxy_path_without_trailing_slash(self):
+        response = self.client.get(
+            f"/customer/preorders/shipments/{self.shipment.pk}"
+        )
+
+        self.assertEqual(response.status_code, 200)
+
     def test_quotation_pdf_generation_does_not_require_logo_file(self):
         draft = self.client.post(
             reverse("preorders:start", args=[self.shipment.pk]),

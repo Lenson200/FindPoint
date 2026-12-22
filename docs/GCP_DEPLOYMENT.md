@@ -469,6 +469,9 @@ Expected results:
 
 - `/customer/preorders/` and `/customer/preorders` return the customer shipment
   page without a frontend `308` followed by a `404`.
+- Nested paths such as `/customer/preorders/shipments/1/` return `200` directly.
+  They must not enter a repeating redirect loop between the frontend proxy and
+  Django.
 - `/api/v1/categories/` returns the backend API response.
 - `/customer/preorders/operations/` redirects to staff authentication when
   unauthenticated.
