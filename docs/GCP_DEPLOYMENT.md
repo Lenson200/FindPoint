@@ -416,6 +416,10 @@ gcloud builds submit \
 Do not run the trigger and the manual submission for the same commit unless a
 second deployment is intentionally required.
 
+The Cloud Build environment-variable argument uses `^|^` as gcloud's custom
+delimiter. Do not replace `|` with commas because values such as
+`DJANGO_ALLOWED_HOSTS` contain commas themselves.
+
 The Cloud Build deployment intentionally does not recreate the SMTP secret
 mapping because secret permission failures can block every revision. Create the
 mapping once outside Cloud Build:
