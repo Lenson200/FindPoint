@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  skipTrailingSlashRedirect: true,
   async rewrites() {
     const route =
       process.env.NEXT_PUBLIC_ADMIN_ROUTE ||
@@ -12,8 +13,16 @@ const nextConfig: NextConfig = {
     return [
       { source: route, destination: "/operations" },
       {
+        source: "/customer/preorders",
+        destination: `${preordersBackend}/customer/preorders/`,
+      },
+      {
         source: "/customer/preorders/:path*",
         destination: `${preordersBackend}/customer/preorders/:path*`,
+      },
+      {
+        source: "/preorders",
+        destination: `${preordersBackend}/preorders/`,
       },
       {
         source: "/preorders/:path*",

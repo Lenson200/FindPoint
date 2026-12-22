@@ -438,7 +438,8 @@ deployment.
 Run:
 
 ```bash
-curl -L -I https://www.findpointco.com/customer/preorders/
+curl -I https://www.findpointco.com/customer/preorders/
+curl -I https://www.findpointco.com/customer/preorders
 curl -I https://www.findpointco.com/api/v1/categories/
 curl -I https://www.findpointco.com/customer/preorders/operations/
 curl -I https://www.findpointco.com/preorders/
@@ -446,7 +447,8 @@ curl -I https://www.findpointco.com/preorders/
 
 Expected results:
 
-- `/customer/preorders/` returns the customer shipment page.
+- `/customer/preorders/` and `/customer/preorders` return the customer shipment
+  page without a frontend `308` followed by a `404`.
 - `/api/v1/categories/` returns the backend API response.
 - `/customer/preorders/operations/` redirects to staff authentication when
   unauthenticated.
