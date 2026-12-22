@@ -138,3 +138,49 @@ when an official product photograph is ready.
 - [ ] Arabic transactional emails and notifications
 - [ ] Knowcents product landing page and app handoff
 
+## 7. Pending features
+
+This consolidates the original project request and the open items in this
+ledger. Deployment and verification items remain unchecked until confirmed in
+the live environment; they are not necessarily missing from the code.
+
+### Product and integrations
+
+- [ ] Complete online wholesale checkout and customer self-service ordering,
+  including saved baskets. Weekly produce quotation-based pre-orders already exist.
+- [ ] Complete and verify customer-specific pricing policies for production.
+- [ ] Extend the supplier portal beyond the existing registration form and
+  staff review workflow; define supplier self-service requirements.
+- [ ] Add booking calendars and availability to the existing enquiry and
+  staff booking workflows.
+- [ ] Add campaign landing pages, UTM tracking and conversion attribution.
+- [ ] Configure Google Analytics and verify Google Search Console ownership.
+- [ ] Add a payment gateway after compliance and legal approval. Pre-order
+  invoices and manually recorded payments already exist.
+- [ ] Integrate ERP, inventory and supplier synchronization after selecting
+  the systems and mapping master data.
+- [ ] Add the Knowcents product landing page and app handoff.
+- [ ] Add Arabic transactional emails and notifications.
+- [ ] Add downloadable detailed audit reports and richer product CMS workflows.
+- [ ] Decide whether to support PostgreSQL, as initially proposed; the current
+  documented production database path is MySQL, with SQLite for development.
+
+### Release and operational verification
+
+- [ ] Confirm business details, service descriptions, products and prices;
+  verify the official email, phone, WhatsApp, office pin and Maps listing.
+- [ ] Verify the production domain, TLS and `NEXT_PUBLIC_SITE_URL`.
+- [ ] Create the private pre-order upload bucket and grant the runtime service
+  account access; verify load-balancer routing for pre-orders.
+- [ ] Configure weekly shipment products, source prices, box specifications
+  and capacities.
+- [ ] Create named staff accounts and verify least-privilege access.
+- [ ] Verify MySQL provisioning, migrations, backups and secret rotation.
+- [ ] Configure and verify rate limiting, WAF / bot protection and outbound email.
+- [ ] Complete legal review of privacy, terms, lead retention and commercial policies.
+- [ ] Test Arabic RTL, accessibility and keyboard navigation; test mobile and
+  browser compatibility at 320, 375, 768 and 1024 px.
+- [ ] Complete security and page-speed testing before release.
+- [ ] Test end-to-end submissions, admin assignment, order references and login,
+  plus every operational queue, approval, notification and status transition.
+

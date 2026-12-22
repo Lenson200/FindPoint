@@ -452,6 +452,98 @@ class PreorderCustomerFlowTests(TestCase):
             self.assertEqual(response["Content-Type"], "application/pdf")
             self.assertTrue(response.content.startswith(b"%PDF"))
 
+    def test_staff_sales_report_with_and_without_orders(self):
+        staff = User.objects.create_user("reports", password="secure-password-3", is_staff=True)
+        self.client.force_login(staff)
+        url = reverse("preorders:operations-reports")
+
+        response = self.client.get(url)
+        self.assertContains(response, "No confirmed sales yet.")
+        self.assertEqual(response.context["sales"], Decimal("0"))
+
+        self.product.purchase_price_usd_per_kg = Decimal("2.00")
+        self.product.save(update_fields=["purchase_price_usd_per_kg"])
+        quotation = Quotation.objects.create(
+            shipment=self.shipment,
+            company_name="Green Market",
+            contact_name="Operations Buyer",
+            contact_email="buyer@greenmarket.example",
+            customer_email="buyer@greenmarket.example",
+            phone="+97451112222",
+            delivery_address="Doha",
+        )
+        QuotationLine.objects.create(
+            quotation=quotation,
+            **calculate_line(self.capacity, Decimal("4"), QuotationLine.OrderingPolicy.FULL_BOX),
+        )
+        issue_quotation(quotation)
+        accept_quotation(quotation)
+        confirm_quotation(quotation, staff)
+        invoice = quotation.invoice
+        invoice.balance_due_qar = Decimal("30.00")
+        invoice.save(update_fields=["balance_due_qar"])
+
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Portal Avocados")
+        self.assertEqual(response.context["sales"], Decimal("50.00"))
+        self.assertEqual(response.context["paid"], Decimal("20.00"))
+        self.assertEqual(response.context["outstanding"], Decimal("30.00"))
+        self.assertEqual(
+            response.context["products"],
+            [{
+                "product": "Portal Avocados",
+                "quantity": Decimal("4.00"),
+                "boxes": 1,
+                "revenue": Decimal("50.00"),
+                "cost": Decimal("29.12"),
+                "margin": Decimal("20.88"),
+            }],
+        )
+
+    def test_staff_consolidation_shows_confirmed_order_items(self):
+        staff = User.objects.create_user("consolidation", password="secure-password-3", is_staff=True)
+        self.client.force_login(staff)
+        url = reverse("preorders:operations-consolidation", args=[self.shipment.pk])
+
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(response.context["rows"]), [])
+
+        quotation = Quotation.objects.create(
+            shipment=self.shipment,
+            company_name="Green Market",
+            contact_name="Operations Buyer",
+            contact_email="buyer@greenmarket.example",
+            customer_email="buyer@greenmarket.example",
+            phone="+97451112222",
+            delivery_address="Doha",
+        )
+        QuotationLine.objects.create(
+            quotation=quotation,
+            **calculate_line(self.capacity, Decimal("4"), QuotationLine.OrderingPolicy.FULL_BOX),
+        )
+        issue_quotation(quotation)
+        accept_quotation(quotation)
+        order = confirm_quotation(quotation, staff)
+
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            list(response.context["rows"]),
+            [{
+                "product__name": "Portal Avocados",
+                "product__box_weight_kg": Decimal("4.00"),
+                "quantity": Decimal("4.00"),
+                "boxes": 1,
+            }],
+        )
+
+        order.status = SalesOrder.Status.CANCELLED
+        order.save(update_fields=["status"])
+        response = self.client.get(url)
+        self.assertEqual(list(response.context["rows"]), [])
+
     def test_digital_acceptance_records_identity_and_version(self):
         quotation = Quotation.objects.create(
             shipment=self.shipment,

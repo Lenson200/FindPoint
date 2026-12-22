@@ -26,6 +26,7 @@ from .models import (
     QuotationAcceptance,
     QuotationLine,
     SalesOrder,
+    SalesOrderItem,
     ShipmentEvent,
     ShipmentWeek,
     WeeklyCapacity,
