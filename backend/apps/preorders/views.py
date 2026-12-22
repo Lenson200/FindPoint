@@ -1,4 +1,6 @@
+import logging
 from decimal import Decimal, InvalidOperation
+from smtplib import SMTPException
 
 from django.conf import settings
 from django.contrib import messages
@@ -37,8 +39,11 @@ from .services import (
     calculate_line,
     confirm_quotation,
     issue_quotation,
+    update_quotation_quantities,
 )
 from .emails import send_quotation
+
+logger = logging.getLogger(__name__)
 
 
 def staff_only(user):
@@ -140,10 +145,33 @@ def quotation_detail(request, reference, token):
         access_token=token,
     )
     quotation.expire_if_needed()
+    capacities = []
+    if quotation.status in (Quotation.Status.DRAFT, Quotation.Status.ISSUED):
+        current_lines = {
+            line.product_id: line
+            for line in quotation.lines.all()
+        }
+        capacities = list(
+            quotation.shipment.capacities.filter(
+                is_enabled=True, product__is_active=True
+            ).select_related("product")
+        )
+        for capacity in capacities:
+            line = current_lines.get(capacity.product_id)
+            capacity.current_quantity = line.requested_quantity_kg if line else ""
+            capacity.current_policy = (
+                line.ordering_policy
+                if line
+                else QuotationLine.OrderingPolicy.FULL_BOX
+            )
     return render(
         request,
         "preorders/customer/quotation.html",
-        {"quotation": quotation, "is_expired": quotation.is_expired},
+        {
+            "quotation": quotation,
+            "is_expired": quotation.is_expired,
+            "editable_capacities": capacities,
+        },
     )
 
 
@@ -160,6 +188,41 @@ def quotation_download(request, reference, token):
     return response
 
 
+def edit_quotation_view(request, reference, token):
+    if request.method != "POST":
+        return redirect("preorders:quotation", reference, token)
+    quotation = get_object_or_404(
+        Quotation.objects.select_related("shipment"),
+        reference=reference,
+        access_token=token,
+    )
+    submitted_lines = []
+    for capacity in quotation.shipment.capacities.filter(
+        is_enabled=True, product__is_active=True
+    ):
+        raw = request.POST.get(f"quantity_{capacity.pk}", "").strip()
+        if not raw:
+            continue
+        submitted_lines.append(
+            (
+                capacity.pk,
+                raw,
+                request.POST.get(
+                    f"policy_{capacity.pk}", QuotationLine.OrderingPolicy.FULL_BOX
+                ),
+            )
+        )
+    try:
+        update_quotation_quantities(quotation, submitted_lines)
+        messages.success(
+            request,
+            "Quantities updated. Review and regenerate the quotation when ready.",
+        )
+    except (InvalidOperation, ValidationError) as error:
+        messages.error(request, str(error))
+    return redirect("preorders:quotation", reference, token)
+
+
 def issue_quotation_view(request, reference, token):
     if request.method != "POST":
         return redirect("preorders:quotation", reference, token)
@@ -172,11 +235,34 @@ def issue_quotation_view(request, reference, token):
         messages.error(request, "Approve the displayed rounding and quantities first.")
         return redirect("preorders:quotation", reference, token)
     try:
-        issue_quotation(quotation)
-        send_quotation(request, quotation)
-        messages.success(request, "Quotation generated and sent to your email address.")
+        with transaction.atomic():
+            issue_quotation(quotation)
+            pdf_content = quotation_pdf(quotation)
     except ValidationError as error:
         messages.error(request, str(error))
+        return redirect("preorders:quotation", quotation.reference, quotation.access_token)
+    except Exception:
+        logger.exception(
+            "Could not generate quotation PDF %s", quotation.reference
+        )
+        messages.error(
+            request,
+            "The quotation PDF could not be generated. Please try again or contact support.",
+        )
+        return redirect("preorders:quotation", quotation.reference, quotation.access_token)
+    try:
+        send_quotation(request, quotation, pdf_content=pdf_content)
+    except (SMTPException, OSError):
+        logger.exception(
+            "Quotation %s was generated but email delivery failed",
+            quotation.reference,
+        )
+        messages.warning(
+            request,
+            "Quotation generated. Email delivery failed, but you can download the PDF here.",
+        )
+    else:
+        messages.success(request, "Quotation generated and sent to your email address.")
     return redirect("preorders:quotation", quotation.reference, quotation.access_token)
 
 

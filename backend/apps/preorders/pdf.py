@@ -1,6 +1,7 @@
 from io import BytesIO
 
 from django.conf import settings
+from django.contrib.staticfiles import finders
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
@@ -15,7 +16,6 @@ from reportlab.platypus import (
     TableStyle,
 )
 from django.db.models import Sum
-
 from .models import SalesOrderItem
 
 BRAND_NAVY = colors.HexColor("#092b49")
@@ -25,7 +25,9 @@ BRAND_GOLD = colors.HexColor("#c4932e")
 
 def _logo_path():
     path = settings.BASE_DIR / "apps" / "preorders" / "static" / "preorders" / "logo.png"
-    return str(path) if path.exists() else None
+    if path.exists():
+        return str(path)
+    return finders.find("preorders/logo.png")
 
 
 def quotation_pdf(quotation):
@@ -61,7 +63,10 @@ def quotation_pdf(quotation):
             styles["BrandTitle"],
         )
     )
-    header_table = Table([[cell for cell in header]], colWidths=[95 * mm, 75 * mm])
+    header_table = Table(
+        [header],
+        colWidths=[95 * mm, 75 * mm] if logo_path else [166 * mm],
+    )
     header_table.setStyle(
         TableStyle(
             [

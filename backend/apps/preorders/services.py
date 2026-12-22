@@ -16,10 +16,17 @@ from .models import (
 )
 
 
-def calculate_line(capacity, requested_quantity_kg, ordering_policy):
+def calculate_line(
+    capacity,
+    requested_quantity_kg,
+    ordering_policy,
+    available_addition_kg=Decimal("0"),
+):
     requested = Decimal(str(requested_quantity_kg))
     if requested <= 0:
         raise ValidationError("Quantity must be greater than zero.")
+    if ordering_policy not in QuotationLine.OrderingPolicy.values:
+        raise ValidationError("Select a valid ordering policy.")
     box_weight = capacity.product.box_weight_kg
     boxes = int((requested / box_weight).to_integral_value(rounding=ROUND_CEILING))
     if ordering_policy == QuotationLine.OrderingPolicy.FULL_BOX:
@@ -28,9 +35,10 @@ def calculate_line(capacity, requested_quantity_kg, ordering_policy):
         actual = requested
     difference = actual - requested
     unit_price = capacity.price_per_kg
-    if capacity.remaining_kg < actual:
+    available = capacity.remaining_kg + available_addition_kg
+    if available < actual:
         raise ValidationError(
-            f"Only {capacity.remaining_kg} kg of {capacity.product.name} remains available."
+            f"Only {available} kg of {capacity.product.name} remains available."
         )
     return {
         "product": capacity.product,
@@ -54,35 +62,146 @@ def default_quotation_terms(quotation):
     )
 
 
+def _reserved_by_quotation(capacity, quotation):
+    return (
+        quotation.lines.filter(product=capacity.product).aggregate(
+            total=Sum("actual_quantity_kg")
+        )["total"]
+        or Decimal("0")
+    )
+
+
 def issue_quotation(quotation):
-    if quotation.status != Quotation.Status.DRAFT:
-        raise ValidationError("This quotation has already been issued.")
-    if not quotation.shipment.is_accepting_orders:
-        raise ValidationError("This weekly shipment is not accepting new quotations.")
-    if not quotation.lines.exists():
-        raise ValidationError("Add at least one product.")
-    quotation.expire_if_needed()
-    validate_payment_terms(quotation)
-    quotation.status = Quotation.Status.ISSUED
-    quotation.version += 1 if quotation.issued_at else 0
-    quotation.issued_at = timezone.now()
-    quotation.expires_at = min(
-        quotation.issued_at + timedelta(hours=quotation.shipment.quotation_valid_hours),
-        quotation.shipment.order_deadline,
-    )
-    quotation.rounding_approved_at = timezone.now()
-    quotation.terms_snapshot = default_quotation_terms(quotation)
-    quotation.save(
-        update_fields=[
-            "status",
-            "version",
-            "issued_at",
-            "expires_at",
-            "rounding_approved_at",
-            "terms_snapshot",
-            "updated_at",
-        ]
-    )
+    with transaction.atomic():
+        locked = (
+            Quotation.objects.select_for_update()
+            .select_related("shipment")
+            .get(pk=quotation.pk)
+        )
+        if locked.status != Quotation.Status.DRAFT:
+            raise ValidationError("This quotation has already been issued.")
+        if not locked.shipment.is_accepting_orders:
+            raise ValidationError("This weekly shipment is not accepting new quotations.")
+        quantities = list(
+            locked.lines.values("product_id").annotate(
+                required=Sum("actual_quantity_kg")
+            )
+        )
+        if not quantities:
+            raise ValidationError("Add at least one product.")
+        capacities = {
+            capacity.product_id: capacity
+            for capacity in locked.shipment.capacities.select_for_update().filter(
+                product_id__in=[quantity["product_id"] for quantity in quantities]
+            )
+        }
+        for quantity in quantities:
+            capacity = capacities.get(quantity["product_id"])
+            if capacity is None or not capacity.is_enabled:
+                raise ValidationError(
+                    "One of the selected products is no longer available for this shipment."
+                )
+            if capacity.remaining_kg < quantity["required"]:
+                raise ValidationError(
+                    f"Only {capacity.remaining_kg} kg of {capacity.product.name} remains available."
+                )
+        validate_payment_terms(locked)
+        locked.status = Quotation.Status.ISSUED
+        locked.version += 1 if locked.issued_at else 0
+        locked.issued_at = timezone.now()
+        locked.expires_at = min(
+            locked.issued_at
+            + timedelta(hours=locked.shipment.quotation_valid_hours),
+            locked.shipment.order_deadline,
+        )
+        locked.rounding_approved_at = timezone.now()
+        locked.terms_snapshot = default_quotation_terms(locked)
+        locked.save(
+            update_fields=[
+                "status",
+                "version",
+                "issued_at",
+                "expires_at",
+                "rounding_approved_at",
+                "terms_snapshot",
+                "updated_at",
+            ]
+        )
+        quotation.refresh_from_db()
+
+
+def update_quotation_quantities(quotation, submitted_lines):
+    with transaction.atomic():
+        locked = (
+            Quotation.objects.select_for_update()
+            .select_related("shipment")
+            .get(pk=quotation.pk)
+        )
+        if locked.status not in (Quotation.Status.DRAFT, Quotation.Status.ISSUED):
+            raise ValidationError(
+                "Only draft or issued quotations can have quantities edited."
+            )
+        if not locked.shipment.is_accepting_orders:
+            raise ValidationError(
+                "This shipment is no longer accepting quotation changes."
+            )
+        capacities = {
+            capacity.product_id: capacity
+            for capacity in locked.shipment.capacities.select_for_update().filter(
+                is_enabled=True, product__is_active=True
+            ).select_related("product")
+        }
+        existing_lines = {
+            line.product_id: line
+            for line in locked.lines.select_for_update()
+        }
+        calculated = []
+        for capacity_id, quantity, policy in submitted_lines:
+            capacity = next(
+                (
+                    item
+                    for item in capacities.values()
+                    if str(item.pk) == str(capacity_id)
+                ),
+                None,
+            )
+            if capacity is None:
+                raise ValidationError(
+                    "One of the selected products is no longer available."
+                )
+            existing = existing_lines.get(capacity.product_id)
+            available_addition = (
+                existing.actual_quantity_kg
+                if existing is not None and locked.status == Quotation.Status.ISSUED
+                else Decimal("0")
+            )
+            calculated.append(
+                calculate_line(
+                    capacity,
+                    quantity,
+                    policy,
+                    available_addition_kg=available_addition,
+                )
+            )
+        if not calculated:
+            raise ValidationError("Add a quantity for at least one product.")
+        locked.lines.all().delete()
+        QuotationLine.objects.bulk_create(
+            [QuotationLine(quotation=locked, **line) for line in calculated]
+        )
+        locked.status = Quotation.Status.DRAFT
+        locked.expires_at = None
+        locked.rounding_approved_at = None
+        locked.terms_snapshot = ""
+        locked.save(
+            update_fields=[
+                "status",
+                "expires_at",
+                "rounding_approved_at",
+                "terms_snapshot",
+                "updated_at",
+            ]
+        )
 
 
 def validate_payment_terms(quotation):
@@ -134,7 +253,10 @@ def confirm_quotation(quotation, confirmed_by):
         }
         for quantity in quantities:
             capacity = capacities.get(quantity["product_id"])
-            if capacity is None or capacity.remaining_kg < quantity["required"]:
+            if capacity is None:
+                raise ValidationError("Insufficient weekly capacity remains for this order.")
+            already_reserved = _reserved_by_quotation(capacity, locked)
+            if capacity.remaining_kg + already_reserved < quantity["required"]:
                 raise ValidationError("Insufficient weekly capacity remains for this order.")
         if hasattr(locked, "sales_order"):
             return locked.sales_order

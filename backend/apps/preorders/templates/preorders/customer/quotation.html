@@ -17,6 +17,31 @@
   <tbody>{% for line in quotation.lines.all %}<tr><td><strong>{{ line.product.name }}</strong><small>{{ line.box_weight_kg|floatformat:2 }} kg box</small></td><td>{{ line.requested_quantity_kg|floatformat:2 }} kg</td><td>{{ line.get_ordering_policy_display }}{% if line.rounding_difference_kg %}<small class="rounding">+{{ line.rounding_difference_kg|floatformat:2 }} kg rounded</small>{% endif %}</td><td>{{ line.boxes }}</td><td>{{ line.actual_quantity_kg|floatformat:2 }} kg</td><td>QAR {{ line.unit_price_qar_per_kg|floatformat:2 }}</td><td>QAR {{ line.line_total_qar|floatformat:2 }}</td></tr>{% endfor %}</tbody>
   <tfoot><tr><th colspan="6">Delivery</th><td>QAR {{ quotation.delivery_charge_qar|floatformat:2 }}</td></tr><tr><th colspan="6">Total</th><td><strong>QAR {{ quotation.total_qar|floatformat:2 }}</strong></td></tr></tfoot></table></div>
 </section>
+{% if quotation.status == "draft" or quotation.status == "issued" %}
+<section class="panel">
+  <div class="section-heading"><div><p class="eyebrow">Adjust your order</p><h2>Edit quantities</h2></div></div>
+  <p>Saving a change updates the available shipment capacity. Issued quotations return to review and must be regenerated.</p>
+  <form method="post" action="{% url 'preorders:edit' quotation.reference quotation.access_token %}">
+    {% csrf_token %}
+    <div class="product-grid">
+      {% for capacity in editable_capacities %}
+      <article class="product-card">
+        <h3>{{ capacity.product.name }}</h3>
+        <p>{{ capacity.remaining_kg|floatformat:2 }} kg currently available</p>
+        <label>Requested quantity (kg)<input type="number" name="quantity_{{ capacity.pk }}" min="0.01" step="0.01" value="{{ capacity.current_quantity }}"></label>
+        <label>Ordering policy
+          <select name="policy_{{ capacity.pk }}">
+            <option value="full_box"{% if capacity.current_policy == "full_box" %} selected{% endif %}>Round up to full boxes</option>
+            <option value="exact_weight"{% if capacity.current_policy == "exact_weight" %} selected{% endif %}>Pay requested packed weight</option>
+          </select>
+        </label>
+      </article>
+      {% endfor %}
+    </div>
+    <div class="action-row"><button class="button secondary" type="submit">Save quantity changes</button></div>
+  </form>
+</section>
+{% endif %}
 <section class="detail-grid">
   <article class="panel"><p class="eyebrow">Delivery</p><h3>{{ quotation.get_delivery_option_display }}</h3><p>{{ quotation.delivery_address }}</p><small>{{ quotation.delivery_window|default:"No specific time window selected" }}</small></article>
   <article class="panel"><p class="eyebrow">Commercial terms</p><h3>{{ quotation.get_payment_terms_display }}</h3><p>Estimated delivery {{ quotation.shipment.estimated_delivery_date|date:"d M Y" }}</p>{% if quotation.expires_at %}<small>Valid until {{ quotation.expires_at|date:"d M Y, H:i" }}</small>{% endif %}</article>

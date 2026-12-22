@@ -9,6 +9,7 @@ urlpatterns = [
     path("shipments/<int:shipment_id>/", views.start_quotation, name="start"),
     path("quotations/<str:reference>/<uuid:token>/", views.quotation_detail, name="quotation"),
     path("quotations/<str:reference>/<uuid:token>/pdf/", views.quotation_download, name="quotation-pdf"),
+    path("quotations/<str:reference>/<uuid:token>/edit/", views.edit_quotation_view, name="edit"),
     path("quotations/<str:reference>/<uuid:token>/issue/", views.issue_quotation_view, name="issue"),
     path("quotations/<str:reference>/<uuid:token>/accept/", views.accept_quotation_view, name="accept"),
     path("my-quotations/", views.quotation_history, name="history"),

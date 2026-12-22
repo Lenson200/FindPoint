@@ -128,12 +128,21 @@ class WeeklyCapacity(models.Model):
     @property
     def reserved_kg(self):
         return (
-            SalesOrderItem.objects.filter(
-                order__quotation__shipment=self.shipment,
-                order__quotation__status=Quotation.Status.CONFIRMED,
+            QuotationLine.objects.filter(
+                quotation__shipment=self.shipment,
                 product=self.product,
             )
-            .exclude(order__status=SalesOrder.Status.CANCELLED)
+            .filter(
+                models.Q(quotation__status=Quotation.Status.CONFIRMED)
+                | models.Q(
+                    quotation__status__in=(
+                        Quotation.Status.ISSUED,
+                        Quotation.Status.ACCEPTED,
+                    ),
+                    quotation__expires_at__gte=timezone.now(),
+                )
+            )
+            .exclude(quotation__sales_order__status=SalesOrder.Status.CANCELLED)
             .aggregate(total=Sum("actual_quantity_kg"))["total"]
             or Decimal("0")
         )

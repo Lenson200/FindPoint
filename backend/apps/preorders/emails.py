@@ -5,7 +5,7 @@ from django.urls import reverse
 from .pdf import quotation_pdf
 
 
-def send_quotation(request, quotation):
+def send_quotation(request, quotation, pdf_content=None):
     relative_url = reverse("preorders:quotation", args=[quotation.reference, quotation.access_token])
     quote_url = request.build_absolute_uri(relative_url)
     email = EmailMessage(
@@ -21,7 +21,7 @@ def send_quotation(request, quotation):
     )
     email.attach(
         f"{quotation.reference}.pdf",
-        quotation_pdf(quotation),
+        pdf_content if pdf_content is not None else quotation_pdf(quotation),
         "application/pdf",
     )
     email.send(fail_silently=False)

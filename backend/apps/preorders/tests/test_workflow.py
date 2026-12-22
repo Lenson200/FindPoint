@@ -1,5 +1,6 @@
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -93,7 +94,7 @@ class PreorderCalculationTests(TestCase):
                 QuotationLine.OrderingPolicy.FULL_BOX,
             )
 
-    def test_accepted_quote_reserves_capacity_only_when_confirmed(self):
+    def test_issued_quote_reserves_capacity_through_confirmation(self):
         staff = User.objects.create_user("ops", password="secure-password-3", is_staff=True)
         quote = self.make_quotation()
         values = calculate_line(
@@ -106,7 +107,8 @@ class PreorderCalculationTests(TestCase):
         accept_quotation(quote)
 
         self.capacity.refresh_from_db()
-        self.assertEqual(self.capacity.reserved_kg, Decimal("0"))
+        self.assertEqual(self.capacity.reserved_kg, Decimal("40"))
+        self.assertEqual(self.capacity.remaining_kg, Decimal("60"))
         order = confirm_quotation(quote, staff)
 
         self.capacity.refresh_from_db()
@@ -220,6 +222,130 @@ class PreorderCustomerFlowTests(TestCase):
         self.assertEqual(pdf.status_code, 200)
         self.assertEqual(pdf["Content-Type"], "application/pdf")
         self.assertTrue(pdf.content.startswith(b"%PDF"))
+
+    def test_quotation_pdf_generation_does_not_require_logo_file(self):
+        draft = self.client.post(
+            reverse("preorders:start", args=[self.shipment.pk]),
+            self.quote_data(),
+        )
+        quotation = Quotation.objects.get()
+        self.assertRedirects(
+            draft,
+            reverse(
+                "preorders:quotation",
+                args=[quotation.reference, quotation.access_token],
+            ),
+        )
+
+        with patch("apps.preorders.pdf._logo_path", return_value=None):
+            issued = self.client.post(
+                reverse(
+                    "preorders:issue",
+                    args=[quotation.reference, quotation.access_token],
+                ),
+                {"approve_rounding": "on"},
+                follow=True,
+            )
+
+        self.assertEqual(issued.status_code, 200)
+        quotation.refresh_from_db()
+        self.assertEqual(quotation.status, Quotation.Status.ISSUED)
+        self.assertTrue(mail.outbox[0].attachments[0][1].startswith(b"%PDF"))
+
+    @patch("apps.preorders.views.send_quotation", side_effect=OSError("SMTP unavailable"))
+    def test_email_failure_does_not_fail_generated_quotation(self, _send_quotation):
+        self.client.post(
+            reverse("preorders:start", args=[self.shipment.pk]),
+            self.quote_data(),
+        )
+        quotation = Quotation.objects.get()
+
+        response = self.client.post(
+            reverse(
+                "preorders:issue",
+                args=[quotation.reference, quotation.access_token],
+            ),
+            {"approve_rounding": "on"},
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        quotation.refresh_from_db()
+        self.assertEqual(quotation.status, Quotation.Status.ISSUED)
+        self.assertContains(
+            response,
+            "Email delivery failed, but you can download the PDF here.",
+        )
+
+    def test_pdf_failure_rolls_back_quotation_issue_and_capacity(self):
+        self.client.post(
+            reverse("preorders:start", args=[self.shipment.pk]),
+            self.quote_data(),
+        )
+        quotation = Quotation.objects.get()
+
+        with patch(
+            "apps.preorders.views.quotation_pdf",
+            side_effect=RuntimeError("PDF renderer unavailable"),
+        ):
+            response = self.client.post(
+                reverse(
+                    "preorders:issue",
+                    args=[quotation.reference, quotation.access_token],
+                ),
+                {"approve_rounding": "on"},
+                follow=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        quotation.refresh_from_db()
+        self.capacity.refresh_from_db()
+        self.assertEqual(quotation.status, Quotation.Status.DRAFT)
+        self.assertEqual(self.capacity.reserved_kg, Decimal("0.00"))
+        self.assertContains(
+            response,
+            "The quotation PDF could not be generated.",
+        )
+
+    def test_customer_can_edit_issued_quantity_and_capacity_reconciles(self):
+        self.client.post(
+            reverse("preorders:start", args=[self.shipment.pk]),
+            self.quote_data(),
+        )
+        quotation = Quotation.objects.get()
+        self.client.post(
+            reverse(
+                "preorders:issue",
+                args=[quotation.reference, quotation.access_token],
+            ),
+            {"approve_rounding": "on"},
+        )
+        self.capacity.refresh_from_db()
+        self.assertEqual(self.capacity.reserved_kg, Decimal("40.00"))
+
+        response = self.client.post(
+            reverse(
+                "preorders:edit",
+                args=[quotation.reference, quotation.access_token],
+            ),
+            {
+                f"quantity_{self.capacity.pk}": "20",
+                f"policy_{self.capacity.pk}": QuotationLine.OrderingPolicy.FULL_BOX,
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        quotation.refresh_from_db()
+        self.capacity.refresh_from_db()
+        self.assertEqual(quotation.status, Quotation.Status.DRAFT)
+        self.assertEqual(quotation.lines.get().actual_quantity_kg, Decimal("20.00"))
+        self.assertEqual(self.capacity.reserved_kg, Decimal("0.00"))
+        self.assertEqual(self.capacity.remaining_kg, Decimal("80.00"))
+
+        issue_quotation(quotation)
+        self.capacity.refresh_from_db()
+        self.assertEqual(self.capacity.reserved_kg, Decimal("20.00"))
+        self.assertEqual(self.capacity.remaining_kg, Decimal("60.00"))
 
     def test_sales_and_invoice_documents_are_generated(self):
         staff = User.objects.create_superuser(
