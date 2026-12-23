@@ -38,13 +38,7 @@ from .pdf import (
     sales_order_pdf,
     supplier_purchase_pdf,
 )
-from .services import (
-    accept_quotation,
-    calculate_line,
-    confirm_quotation,
-    issue_quotation,
-    update_quotation_quantities,
-)
+from .services import (accept_quotation,calculate_line,confirm_quotation,issue_quotation,update_quotation_quantities,)
 from .emails import send_quotation
 
 logger = logging.getLogger(__name__)
@@ -349,7 +343,7 @@ def quotation_history(request):
         request, "preorders/customer/history.html", {"quotations": quotations}
     )
 
-
+@login_required(login_url="/account")
 @user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def operations_dashboard(request):
     active_shipments = ShipmentWeek.objects.exclude(
@@ -375,7 +369,7 @@ def operations_dashboard(request):
         },
     )
 
-
+@login_required(login_url="/account")
 @user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def shipment_management(request, shipment_id=None):
     shipment = (
