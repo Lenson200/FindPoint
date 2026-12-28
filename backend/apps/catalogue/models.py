@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.core.validators import MinValueValidator
+from django.core.validators import FileExtensionValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -33,6 +33,11 @@ class Product(models.Model):
     description = models.TextField(blank=True)
     description_ar = models.TextField(blank=True)
     image_url = models.URLField(max_length=500, blank=True)
+    image = models.FileField(
+        upload_to="product-images/%Y/%m/",
+        blank=True,
+        validators=[FileExtensionValidator(["jpg", "jpeg", "png", "webp"])],
+    )
     base_price = models.DecimalField(
         max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal("0.00"))]
     )

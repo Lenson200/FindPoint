@@ -33,5 +33,10 @@ urlpatterns = [
     path("operations/invoices/<int:invoice_id>/payment/", views.payment_management, name="operations-payment"),
     path("operations/invoices/<int:invoice_id>/invoice.pdf", views.invoice_download, name="operations-invoice-pdf"),
     path("operations/reports/", views.reports, name="operations-reports"),
+    path(
+        "operations/reports/audit.csv",
+        views.reports_audit_export,
+        name="operations-reports-audit",
+    ),
 ]
 

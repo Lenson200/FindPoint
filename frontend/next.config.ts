@@ -32,6 +32,10 @@ const nextConfig: NextConfig = {
         source: "/static/:path*",
         destination: `${preordersBackend}/static/:path*`,
       },
+      {
+        source: "/media/:path*",
+        destination: `${preordersBackend}/media/:path*`,
+      },
     ];
   },
   images: {

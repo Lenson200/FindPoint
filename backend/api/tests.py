@@ -1,8 +1,10 @@
 from datetime import timedelta
 from decimal import Decimal
+from tempfile import TemporaryDirectory
 
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -240,6 +242,31 @@ class OperationsApiTests(TestCase):
         self.assertTrue(
             any(item["type"] == "customer_approval" for item in body["notifications"])
         )
+
+    def test_product_image_upload_and_excel_audit_export(self):
+        self.login_staff()
+        uploaded = SimpleUploadedFile(
+            "catalogue.webp", b"test-image-content", content_type="image/webp"
+        )
+
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            upload = self.client.post(
+                reverse("api:ops-product-image", kwargs={"pk": self.product.pk}),
+                {"image": uploaded},
+            )
+            self.assertEqual(upload.status_code, 200)
+            self.product.refresh_from_db()
+            self.assertTrue(self.product.image.name.endswith(".webp"))
+            self.assertIn("/media/", upload.json()["image_url"])
+
+            audit = self.client.get(
+                reverse("api:ops-audit-export"),
+                {"section": "products"},
+            )
+            self.assertEqual(audit.status_code, 200)
+            self.assertIn("text/csv", audit["Content-Type"])
+            self.assertIn("image_url", audit.content.decode("utf-8-sig"))
+            self.assertIn("Food item", audit.content.decode("utf-8-sig"))
 
     def test_notifications_are_staff_only_and_include_pending_work(self):
         self.assertEqual(

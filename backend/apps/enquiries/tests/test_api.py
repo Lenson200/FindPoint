@@ -56,6 +56,11 @@ class EnquiryApiTests(TestCase):
                 "phone": "+974 5555 5555",
                 "enquiry_type": "supplier",
                 "message": "We supply fresh produce and premium dates.",
+                "registration_number": "CR-12345",
+                "address": "Industrial Area, Doha",
+                "product_categories": "Fresh produce and premium dates",
+                "country_of_supply": "Kenya",
+                "requirements_accepted": "true",
             },
             content_type="application/json",
         )
@@ -64,6 +69,26 @@ class EnquiryApiTests(TestCase):
         supplier = Enquiry.objects.get().supplier_registration
         self.assertEqual(supplier.company_name, "Fresh Supply Trading")
         self.assertIn("fresh produce", supplier.product_categories.lower())
+        self.assertTrue(supplier.requirements_accepted)
+
+    def test_supplier_submission_requires_self_service_acknowledgement(self):
+        response = self.client.post(
+            reverse("api:web-enquiry"),
+            data={
+                "full_name": "Mariam Ali",
+                "company": "Fresh Supply Trading",
+                "email": "mariam@example.com",
+                "phone": "+974 5555 5555",
+                "enquiry_type": "supplier",
+                "message": "We supply fresh produce.",
+                "registration_number": "CR-12345",
+                "address": "Doha",
+            },
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("requirements_accepted", response.json()["errors"])
 
     def test_contact_rejects_invalid_email(self):
         response = self.client.post(

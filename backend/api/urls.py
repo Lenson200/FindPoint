@@ -88,6 +88,12 @@ urlpatterns = [
     path("ops/categories/<int:pk>/", ops.category_detail, name="ops-category-detail"),
     path("ops/products/", ops.product_list, name="ops-products"),
     path("ops/products/<int:pk>/", ops.product_detail, name="ops-product-detail"),
+    path(
+        "ops/products/<int:pk>/image/",
+        ops.product_image_upload,
+        name="ops-product-image",
+    ),
+    path("ops/audit-export/", ops.audit_export, name="ops-audit-export"),
     path("ops/events/", ops.event_list, name="ops-events"),
     path("ops/event-bookings/", ops.event_list),
     path("ops/events/<int:pk>/", ops.event_detail, name="ops-event-detail"),

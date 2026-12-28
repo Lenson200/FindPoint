@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  displayStatus, operationsAuthExpiredEvent, opsMutation, opsRequest, OperationsError, statusTone,
+  displayStatus, operationsAuthExpiredEvent, operationsBase, opsMutation, opsRequest, opsUpload, OperationsError, statusTone,
   type DashboardData, type StaffUser,
 } from "@/lib/operations";
 import "./operations.css";
@@ -338,7 +338,7 @@ function Records({ section, notify }: { section: Section; notify: (message: stri
 
   const title = section === "pricing" ? "Account pricing" : section.charAt(0).toUpperCase() + section.slice(1);
   return <><div className="ops-page-title"><div><p className="ops-kicker">Manage {title.toLowerCase()}</p><h1>{title}</h1><span>{items.length} record{items.length === 1 ? "" : "s"} in this view</span></div>{["products","pricing"].includes(section) && <button className="ops-primary" onClick={() => setModal("new")}>+ Add {section === "pricing" ? "price" : "product"}</button>}</div>
-    <div className="ops-toolbar"><label><Search size={18}/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${title.toLowerCase()}...`} /></label><button onClick={load}>Refresh</button></div>
+    <div className="ops-toolbar"><label><Search size={18}/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${title.toLowerCase()}...`} /></label><div><a className="ops-secondary" href={`${operationsBase}/audit-export/?section=${section}&q=${encodeURIComponent(search)}`}>Download audit (Excel)</a><button onClick={load}>Refresh</button></div></div>
     {error && <div className="ops-alert">{error}</div>}
     <section className="ops-table-panel">{loading ? <div className="ops-table-loading"><LoaderCircle className="spin"/>Loading records...</div> : items.length === 0 ? <div className="ops-empty"><ClipboardList/><strong>No records found</strong><p>Try another search or clear the current filters.</p></div> :
       <RecordTable section={section} items={items} onSelect={setModal} />}
@@ -385,7 +385,9 @@ function RecordModal({ section, record, onClose, onSaved }: { section: Section; 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError("");
     const values: Record<string, unknown> = Object.fromEntries(new FormData(event.currentTarget));
-    for (const key of ["is_active", "is_wholesale"]) {
+    const imageFile = event.currentTarget.querySelector<HTMLInputElement>('input[name="image_file"]')?.files?.[0];
+    delete values.image_file;
+    for (const key of ["is_active", "is_wholesale", "requirements_accepted"]) {
       if (key in values) values[key] = values[key] === "true" ? true : false;
     }
     try {
@@ -416,7 +418,14 @@ function RecordModal({ section, record, onClose, onSaved }: { section: Section; 
           await opsMutation(`/customers/${item.id}/reject/`, "POST", { rejection_reason: values.rejection_reason });
         }
       } else {
-        await opsMutation(`${endpointFor[section]}${isNew ? "" : `${item.id}/`}`, isNew ? "POST" : "PATCH", values);
+        const saved = await opsMutation<RecordItem>(
+          `${endpointFor[section]}${isNew ? "" : `${item.id}/`}`,
+          isNew ? "POST" : "PATCH",
+          values,
+        );
+        if (section === "products" && imageFile) {
+          await opsUpload(`/products/${saved.id}/image/`, imageFile);
+        }
       }
       onSaved();
     }
@@ -428,7 +437,28 @@ function RecordModal({ section, record, onClose, onSaved }: { section: Section; 
     {section === "enquiries" && <><Field label="Department" name="department" defaultValue={String(item.department || item.kind || "general")} options={["general","sales","support","wholesale","events","consultancy"]}/><Field label="Workflow status" name="status" defaultValue={String(item.status || "new")} options={["new","routed","in_progress","closed"]}/><Field label="Internal notes" name="notes" defaultValue={String(item.notes || "")} textarea/></>}
     {section === "products" && <ProductFields item={item} isNew={isNew} categories={(meta.categories as RecordItem[]|undefined) || []} products={(meta.products as RecordItem[]|undefined) || []}/>}
     {section === "customers" && <><Field label="Approval status" name="approval_status" defaultValue={String(item.approval_status||"pending")} options={["pending","approved","rejected"]}/><Field label="Account type" name="account_type" defaultValue={String(item.account_type||"business")} options={["retail","business","wholesale"]}/><Field label="Review note / rejection reason" name="rejection_reason" defaultValue={String(item.rejection_reason||"")} textarea/></>}
-    {section === "suppliers" && <><Field label="Supplier status" name="status" defaultValue={String(item.status||"new")} options={["new","routed","in_progress","closed"]}/><Field label="Review notes" name="notes" defaultValue={String(item.notes||"")} textarea/></>}
+    {section === "suppliers" && <>
+      <div className="ops-form-grid">
+        <Field label="Company name" name="company_name" defaultValue={String(item.company_name||"")} required/>
+        <Field label="Registration number" name="registration_number" defaultValue={String(item.registration_number||"")} required/>
+        <Field label="Contact job title" name="contact_job_title" defaultValue={String(item.contact_job_title||"")}/>
+        <Field label="Country of supply" name="country_of_supply" defaultValue={String(item.country_of_supply||"")}/>
+        <Field label="Tax / licence number" name="tax_number" defaultValue={String(item.tax_number||"")}/>
+        <Field label="Years in business" name="years_in_business" defaultValue={String(item.years_in_business||0)} type="number"/>
+        <Field label="Minimum order value (QAR)" name="minimum_order_value" defaultValue={String(item.minimum_order_value||0)} type="number"/>
+        <Field label="Lead time (days)" name="lead_time_days" defaultValue={String(item.lead_time_days||1)} type="number"/>
+        <Field label="Monthly supply capacity" name="monthly_capacity" defaultValue={String(item.monthly_capacity||"")}/>
+        <Field label="Website" name="website" defaultValue={String(item.website||"")} type="url"/>
+        <Field label="Supplier status" name="status" defaultValue={String(item.status||"new")} options={["new","routed","in_progress","closed"]}/>
+      </div>
+      <Field label="Products / categories" name="product_categories" defaultValue={String(item.product_categories||"")} textarea required/>
+      <Field label="Registered address" name="address" defaultValue={String(item.address||"")} textarea required/>
+      <Field label="Certifications and accreditations" name="certifications" defaultValue={String(item.certifications||"")} textarea/>
+      <Field label="Quality, inspection and traceability process" name="quality_assurance" defaultValue={String(item.quality_assurance||"")} textarea/>
+      <Field label="Payment terms" name="payment_terms" defaultValue={String(item.payment_terms||"")}/>
+      <Toggle name="requirements_accepted" label="Supplier requirements accepted / verified" defaultChecked={Boolean(item.requirements_accepted)}/>
+      <Field label="Review notes" name="notes" defaultValue={String(item.notes||"")} textarea/>
+    </>}
     {section === "bookings" && <Field label="Booking status" name="status" defaultValue={String(item.status||"requested")} options={["requested","confirmed","completed","cancelled"]}/>}
     {section === "orders" && <><Field label="Order status" name="status" defaultValue={String(item.status||"pending")} options={["pending","confirmed","processing","dispatched","delivered","cancelled"]}/><Field label="Tracking reference" name="tracking_reference" defaultValue={String(item.tracking_reference||"")}/><Field label="Tracking update note (optional)" name="tracking_note" defaultValue="" placeholder="Visible progress update"/><Field label="Update location" name="tracking_location" defaultValue=""/></>}
     {section === "pricing" && <><Field label="Customer" name="user_id" defaultValue={String(item.user_id||"")} options={(meta.customers as RecordItem[]|undefined)?.map(customer=>({value:String(customer.id),label:String(customer.name)})) || []}/><Field label="Product" name="product_id" defaultValue={String(item.product_id||"")} options={(meta.products as RecordItem[]|undefined)?.map(product=>({value:String(product.id),label:String(product.name)})) || []}/><div className="ops-form-grid"><Field label="Price (QAR)" name="price" defaultValue={String(item.price||"0")} type="number" required/><Field label="Minimum quantity" name="minimum_quantity" defaultValue={String(item.minimum_quantity||"1")} type="number"/><Field label="Valid from" name="valid_from" defaultValue={String(item.valid_from||"")} type="date"/><Field label="Valid until" name="valid_until" defaultValue={String(item.valid_until||"")} type="date"/></div><Toggle name="is_active" label="Active price" defaultChecked={item.is_active !== false}/></>}
@@ -499,7 +529,8 @@ function ProductFields({ item, isNew, categories, products }: { item: RecordItem
     </div>
     <Field label="English description" name="description" defaultValue={String(item.description || "")} textarea/>
     <Field label="Arabic description" name="description_ar" defaultValue={String(item.description_ar || "")} textarea/>
-    <Field label="Product image URL" name="image_url" defaultValue={String(item.image_url || "")} type="url"/>
+    {item.image_url && <div className="ops-product-preview"><img src={String(item.image_url)} alt={String(item.name || "Product image")} /></div>}
+    <label className="ops-field"><span>{item.image_url ? "Replace product image" : "Upload product image"}</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp" /><small>JPG, PNG or WebP, up to 8 MB.</small></label>
     <Toggle name="is_wholesale" label="Available for wholesale" defaultChecked={Boolean(item.is_wholesale)}/>
     <Toggle name="is_active" label="Active in catalogue" defaultChecked={item.is_active !== false}/>
   </>;

@@ -52,14 +52,35 @@ def web_enquiry(request):
         with transaction.atomic():
             enquiry = make_enquiry(normalized)
             if enquiry_type == "supplier":
-                SupplierRegistration.objects.create(
+                supplier = SupplierRegistration(
                     enquiry=enquiry,
                     company_name=company or normalized["name"],
-                    registration_number=data.get("registration_number", "Pending review"),
+                    registration_number=data.get("registration_number", ""),
                     product_categories=data.get("product_categories") or data.get("message", ""),
                     website=data.get("website", ""),
-                    address=data.get("address") or "To be confirmed",
+                    address=data.get("address", ""),
+                    contact_job_title=data.get("contact_job_title", ""),
+                    country_of_supply=data.get("country_of_supply", ""),
+                    tax_number=data.get("tax_number", ""),
+                    years_in_business=data.get("years_in_business") or 0,
+                    minimum_order_value=data.get("minimum_order_value") or 0,
+                    lead_time_days=data.get("lead_time_days") or 1,
+                    monthly_capacity=data.get("monthly_capacity", ""),
+                    certifications=data.get("certifications", ""),
+                    quality_assurance=data.get("quality_assurance", ""),
+                    payment_terms=data.get("payment_terms", ""),
+                    requirements_accepted=str(
+                        data.get("requirements_accepted", "")
+                    ).lower() in ("true", "on", "1"),
                 )
+                if not supplier.requirements_accepted:
+                    raise ValidationError({
+                        "requirements_accepted": [
+                            "Confirm the supplier requirements before submitting."
+                        ]
+                    })
+                supplier.full_clean()
+                supplier.save()
         return JsonResponse(
             {"reference": enquiry.reference, "status": enquiry.status, "routed_to": enquiry.routed_to},
             status=201,
@@ -116,7 +137,28 @@ def supplier(request):
                 product_categories=data.get("product_categories", ""),
                 website=data.get("website", ""),
                 address=data.get("address", ""),
+                contact_job_title=data.get("contact_job_title", ""),
+                country_of_supply=data.get("country_of_supply", ""),
+                tax_number=data.get("tax_number", ""),
+                years_in_business=data.get("years_in_business") or 0,
+                minimum_order_value=data.get("minimum_order_value") or 0,
+                lead_time_days=data.get("lead_time_days") or 1,
+                monthly_capacity=data.get("monthly_capacity", ""),
+                certifications=data.get("certifications", ""),
+                quality_assurance=data.get("quality_assurance", ""),
+                payment_terms=data.get("payment_terms", ""),
+                requirements_accepted=str(
+                    data.get("requirements_accepted", "")
+                ).lower() in ("true", "on", "1") if isinstance(
+                    data.get("requirements_accepted"), str
+                ) else bool(data.get("requirements_accepted")),
             )
+            if not registration.requirements_accepted:
+                raise ValidationError({
+                    "requirements_accepted": [
+                        "Confirm the supplier requirements before submitting."
+                    ]
+                })
             registration.full_clean()
             registration.save()
         return JsonResponse({"reference": enquiry.reference, "status": enquiry.status}, status=201)

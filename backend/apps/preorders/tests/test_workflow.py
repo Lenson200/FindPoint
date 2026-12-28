@@ -606,6 +606,25 @@ class PreorderCustomerFlowTests(TestCase):
             }],
         )
 
+    def test_reports_export_detailed_excel_compatible_audit(self):
+        staff = User.objects.create_user(
+            "audit", password="secure-password-3", is_staff=True
+        )
+        self.client.force_login(staff)
+        quotation = self.make_quotation_with_line()
+        issue_quotation(quotation)
+        accept_quotation(quotation)
+        confirm_quotation(quotation, staff)
+
+        response = self.client.get(reverse("preorders:operations-reports-audit"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/csv", response["Content-Type"])
+        content = response.content.decode("utf-8-sig")
+        self.assertIn("Quotation line", content)
+        self.assertIn(quotation.reference, content)
+        self.assertIn("Portal Avocados", content)
+
     def test_staff_consolidation_shows_confirmed_order_items(self):
         staff = User.objects.create_user("consolidation", password="secure-password-3", is_staff=True)
         self.client.force_login(staff)

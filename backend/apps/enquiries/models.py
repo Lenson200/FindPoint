@@ -67,6 +67,17 @@ class SupplierRegistration(models.Model):
     product_categories = models.TextField()
     website = models.URLField(blank=True)
     address = models.TextField()
+    contact_job_title = models.CharField(max_length=120, blank=True)
+    country_of_supply = models.CharField(max_length=100, blank=True)
+    tax_number = models.CharField(max_length=80, blank=True)
+    years_in_business = models.PositiveSmallIntegerField(default=0)
+    minimum_order_value = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    lead_time_days = models.PositiveSmallIntegerField(default=1)
+    monthly_capacity = models.CharField(max_length=180, blank=True)
+    certifications = models.TextField(blank=True)
+    quality_assurance = models.TextField(blank=True)
+    payment_terms = models.CharField(max_length=180, blank=True)
+    requirements_accepted = models.BooleanField(default=False)
     document = models.FileField(
         upload_to="supplier-documents/%Y/%m/",
         blank=True,

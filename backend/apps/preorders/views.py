@@ -1,3 +1,4 @@
+import csv
 import json
 import logging
 from decimal import Decimal, InvalidOperation
@@ -847,4 +848,91 @@ def reports(request):
             - (totals["outstanding"] or Decimal("0")),
         },
     )
+
+
+@user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
+def reports_audit_export(request):
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (
+        f'attachment; filename="findpoint-preorder-audit-{timezone.localdate():%Y%m%d}.csv"'
+    )
+    response.write("\ufeff")
+    writer = csv.writer(response)
+    writer.writerow(
+        [
+            "Record type",
+            "Reference",
+            "Customer",
+            "Email",
+            "Shipment",
+            "Status",
+            "Product",
+            "Quantity kg",
+            "Boxes",
+            "Unit price QAR",
+            "Line total QAR",
+            "Invoice reference",
+            "Invoice balance QAR",
+            "Created at",
+            "Reviewed by",
+            "Audit detail",
+        ]
+    )
+    quotations = (
+        Quotation.objects.select_related(
+            "shipment", "sales_order", "invoice", "closed_by"
+        )
+        .prefetch_related("lines__product", "sales_order__items", "invoice__payments")
+        .order_by("-created_at")
+    )
+    for quotation in quotations:
+        invoice = getattr(quotation, "invoice", None)
+        reviewer = (
+            quotation.closed_by.get_username()
+            if quotation.closed_by
+            else getattr(getattr(quotation, "sales_order", None), "confirmed_by", None)
+        )
+        for line in quotation.lines.all():
+            writer.writerow(
+                [
+                    "Quotation line",
+                    quotation.reference,
+                    quotation.company_name,
+                    quotation.customer_email,
+                    quotation.shipment.code,
+                    quotation.get_status_display(),
+                    line.product.name,
+                    line.actual_quantity_kg,
+                    line.boxes,
+                    line.unit_price_qar_per_kg,
+                    line.line_total_qar,
+                    invoice.reference if invoice else "",
+                    invoice.balance_due_qar if invoice else "",
+                    quotation.created_at.isoformat(),
+                    reviewer.get_username() if hasattr(reviewer, "get_username") else "",
+                    quotation.closure_reason,
+                ]
+            )
+        for payment in invoice.payments.all() if invoice else ():
+            writer.writerow(
+                [
+                    "Payment",
+                    payment.transaction_reference or payment.receipt_number,
+                    quotation.company_name,
+                    quotation.customer_email,
+                    quotation.shipment.code,
+                    payment.get_status_display(),
+                    "",
+                    "",
+                    "",
+                    "",
+                    payment.amount_qar,
+                    invoice.reference,
+                    invoice.balance_due_qar,
+                    payment.created_at.isoformat(),
+                    payment.recorded_by.get_username() if payment.recorded_by else "",
+                    payment.notes,
+                ]
+            )
+    return response
 

@@ -1,3 +1,5 @@
+import csv
+import json
 from decimal import Decimal
 from urllib.parse import urlencode
 from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
@@ -8,7 +10,7 @@ from django.core.mail import send_mail
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
@@ -78,6 +80,17 @@ def supplier_summary(registration):
         "product_categories": registration.product_categories,
         "website": registration.website,
         "address": registration.address,
+        "contact_job_title": registration.contact_job_title,
+        "country_of_supply": registration.country_of_supply,
+        "tax_number": registration.tax_number,
+        "years_in_business": registration.years_in_business,
+        "minimum_order_value": registration.minimum_order_value,
+        "lead_time_days": registration.lead_time_days,
+        "monthly_capacity": registration.monthly_capacity,
+        "certifications": registration.certifications,
+        "quality_assurance": registration.quality_assurance,
+        "payment_terms": registration.payment_terms,
+        "requirements_accepted": registration.requirements_accepted,
         "document": registration.document.url if registration.document else None,
         "status": registration.enquiry.status,
         "contact": {
@@ -151,7 +164,7 @@ def product_summary(product):
         "slug": product.slug,
         "description": product.description,
         "description_ar": product.description_ar,
-        "image_url": product.image_url,
+        "image_url": product.image.url if product.image else product.image_url,
         "base_price": product.base_price,
         "unit": product.unit,
         "minimum_order_quantity": product.minimum_order_quantity,
@@ -733,7 +746,13 @@ def supplier_detail(request, pk):
             key: data[key]
             for key in data
             if key
-            in ("company_name", "registration_number", "product_categories", "website", "address")
+            in (
+                "company_name", "registration_number", "product_categories",
+                "website", "address", "contact_job_title", "country_of_supply",
+                "tax_number", "years_in_business", "minimum_order_value",
+                "lead_time_days", "monthly_capacity", "certifications",
+                "quality_assurance", "payment_terms", "requirements_accepted",
+            )
         }
         unknown = set(data) - set(registration_fields)
         if unknown:
@@ -993,6 +1012,91 @@ def product_detail(request, pk):
         return JsonResponse(product_summary(product))
     except (ValidationError, TypeError, ValueError) as error:
         return error_response(error)
+
+
+@api_view("POST")
+@require_staff
+def product_image_upload(request, pk):
+    product = get_object(Product, pk)
+    if product is None:
+        return JsonResponse({"detail": "Product not found."}, status=404)
+    image = request.FILES.get("image")
+    if image is None:
+        return JsonResponse({"detail": "Select an image to upload."}, status=400)
+    if image.size > 8 * 1024 * 1024:
+        return JsonResponse({"detail": "The product image must be 8 MB or smaller."}, status=400)
+    product.image = image
+    try:
+        product.full_clean(exclude=[field.name for field in product._meta.fields if field.name != "image"])
+        product.save(update_fields=["image", "updated_at"])
+    except ValidationError as error:
+        return validation_response(error)
+    return JsonResponse(product_summary(product))
+
+
+@api_view("GET")
+@require_staff
+def audit_export(request):
+    exporters = {
+        "enquiries": (
+            Enquiry.objects.select_related("assigned_to"),
+            enquiry_summary,
+        ),
+        "customers": (
+            CustomerProfile.objects.select_related("user", "reviewed_by"),
+            profile_summary,
+        ),
+        "suppliers": (
+            SupplierRegistration.objects.select_related("enquiry", "enquiry__assigned_to"),
+            supplier_summary,
+        ),
+        "products": (Product.objects.select_related("category"), product_summary),
+        "orders": (
+            Order.objects.select_related("customer").prefetch_related(
+                "items__product", "tracking_events"
+            ),
+            order_summary,
+        ),
+        "pricing": (
+            CustomerPrice.objects.select_related("user", "product"),
+            price_summary,
+        ),
+    }
+    section = request.GET.get("section", "enquiries")
+    if section not in exporters:
+        return JsonResponse({"detail": "Select a valid audit section."}, status=400)
+    queryset, serializer = exporters[section]
+    query = request.GET.get("q")
+    search_fields = {
+        "enquiries": ["reference", "name", "email", "subject"],
+        "customers": ["user__username", "user__email", "company"],
+        "suppliers": ["company_name", "registration_number", "enquiry__reference"],
+        "products": ["name", "sku", "slug"],
+        "orders": ["reference", "customer__username", "customer__email"],
+        "pricing": ["user__username", "user__email", "product__name", "product__sku"],
+    }
+    queryset = filter_by_search(queryset, query, search_fields[section])
+    records = [serializer(item) for item in queryset]
+    columns = sorted({key for record in records for key in record})
+    if not columns:
+        columns = ["id"]
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (
+        f'attachment; filename="findpoint-{section}-audit-{timezone.localdate():%Y%m%d}.csv"'
+    )
+    response.write("\ufeff")
+    writer = csv.writer(response)
+    writer.writerow(columns)
+    for record in records:
+        writer.writerow(
+            [
+                json.dumps(record.get(column), default=str, ensure_ascii=False)
+                if isinstance(record.get(column), (dict, list))
+                else record.get(column, "")
+                for column in columns
+            ]
+        )
+    return response
 
 
 def booking_list(request, model, serializer, search_fields):
