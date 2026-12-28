@@ -15,6 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from google.api_core.exceptions import GoogleAPIError
+from reportlab.platypus.doctemplate import LayoutError
 
 from .forms import AcceptanceForm, ProductForm, QuotationDetailsForm, ShipmentForm
 from .models import (
@@ -38,8 +39,15 @@ from .pdf import (
     sales_order_pdf,
     supplier_purchase_pdf,
 )
-from .services import (accept_quotation,calculate_line,confirm_quotation,issue_quotation,update_quotation_quantities,)
-from .emails import send_quotation
+from .services import (
+    accept_quotation,
+    calculate_line,
+    close_quotation,
+    confirm_quotation,
+    issue_quotation,
+    update_quotation_quantities,
+)
+from .emails import send_quotation, send_sales_order_confirmation
 
 logger = logging.getLogger(__name__)
 client_error_logger = logging.getLogger("apps.preorders.client")
@@ -131,6 +139,7 @@ def start_quotation(request, shipment_id):
                         delivery_address=data["delivery_address"],
                         delivery_option=data["delivery_option"],
                         delivery_window=data["delivery_window"],
+                        preferred_delivery_at=shipment.preferred_delivery_at,
                         payment_terms=data["payment_terms"],
                     )
                     CustomerCredit.objects.get_or_create(
@@ -471,6 +480,11 @@ def product_management(request, product_id=None):
 
 @user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def quotation_queue(request):
+    for quotation in Quotation.objects.filter(
+        status__in=(Quotation.Status.ISSUED, Quotation.Status.ACCEPTED),
+        expires_at__lt=timezone.now(),
+    ):
+        quotation.expire_if_needed()
     quotations = Quotation.objects.select_related("shipment", "sales_order").prefetch_related(
         "acceptance"
     )
@@ -490,9 +504,52 @@ def quotation_review(request, quotation_id):
         pk=quotation_id,
     )
     if request.method == "POST":
+        action = request.POST.get("action", "confirm")
         try:
-            confirm_quotation(quotation, request.user)
-            messages.success(request, "Order confirmed and weekly capacity reserved.")
+            if action == "close":
+                close_quotation(
+                    quotation,
+                    request.user,
+                    request.POST.get("closure_reason", ""),
+                )
+                messages.success(request, "Quotation closed and removed from the active queue.")
+            else:
+                with transaction.atomic():
+                    quotation.expire_if_needed()
+                    if (
+                        action == "process-sales"
+                        and quotation.status in (
+                            Quotation.Status.DRAFT,
+                            Quotation.Status.ISSUED,
+                        )
+                    ):
+                        if quotation.status == Quotation.Status.DRAFT:
+                            issue_quotation(quotation)
+                        quotation.refresh_from_db()
+                        quotation.status = Quotation.Status.ACCEPTED
+                        quotation.accepted_at = timezone.now()
+                        quotation.save(
+                            update_fields=["status", "accepted_at", "updated_at"]
+                        )
+                    order = confirm_quotation(quotation, request.user)
+                messages.success(request, "Sales order confirmed and capacity reserved.")
+                if action == "process-sales":
+                    try:
+                        send_sales_order_confirmation(request, order)
+                    except (SMTPException, OSError):
+                        logger.exception(
+                            "Sales order confirmation email failed for %s",
+                            order.reference,
+                        )
+                        messages.warning(
+                            request,
+                            "Sales order created, but the confirmation email could not be sent.",
+                        )
+                    else:
+                        messages.success(
+                            request,
+                            "Sales order created and emailed to the customer.",
+                        )
             return redirect("preorders:operations-quotations")
         except ValidationError as error:
             messages.error(request, str(error))
@@ -586,7 +643,15 @@ def invoice_download(request, invoice_id):
     invoice = get_object_or_404(
         Invoice.objects.select_related("quotation__shipment"), pk=invoice_id
     )
-    response = HttpResponse(invoice_pdf(invoice), content_type="application/pdf")
+    try:
+        content = invoice_pdf(invoice)
+    except (AttributeError, LayoutError, OSError, TypeError, ValueError):
+        logger.exception("Invoice PDF generation failed for %s", invoice.reference)
+        return HttpResponse(
+            "The invoice PDF could not be generated. Please try again or contact support.",
+            status=503,
+        )
+    response = HttpResponse(content, content_type="application/pdf")
     response["Content-Disposition"] = f'attachment; filename="{invoice.reference}.pdf"'
     return response
 

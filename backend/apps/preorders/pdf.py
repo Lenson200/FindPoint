@@ -152,6 +152,15 @@ def quotation_pdf(quotation):
             ["Payment", quotation.get_payment_terms_display()],
             ["Shipment deadline", quotation.shipment.order_deadline.strftime("%d %b %Y %H:%M")],
             ["Estimated delivery", quotation.shipment.estimated_delivery_date.strftime("%d %b %Y")],
+            [
+                "Preferred delivery",
+                (
+                    quotation.preferred_delivery_at.strftime("%d %b %Y %H:%M")
+                    if quotation.preferred_delivery_at
+                    else quotation.delivery_window
+                    or quotation.shipment.estimated_delivery_date.strftime("%d %b %Y")
+                ),
+            ],
         ],
         colWidths=[35 * mm, 131 * mm],
     )
@@ -341,6 +350,15 @@ def invoice_pdf(invoice):
             ("Due date", str(invoice.due_date)),
             ("Quotation", invoice.quotation.reference),
             ("Payment terms", invoice.quotation.get_payment_terms_display()),
+            (
+                "Preferred delivery",
+                (
+                    invoice.quotation.preferred_delivery_at.strftime("%d %b %Y %H:%M")
+                    if invoice.quotation.preferred_delivery_at
+                    else invoice.quotation.delivery_window
+                    or str(invoice.quotation.shipment.estimated_delivery_date)
+                ),
+            ),
         ],
         "Balance due QAR",
         f"{invoice.balance_due_qar:,.2f}",

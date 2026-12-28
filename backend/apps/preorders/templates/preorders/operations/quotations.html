@@ -21,7 +21,7 @@
     </td><td>{{ quotation.shipment.code }}</td>
     <td>QAR {{ quotation.total_qar|floatformat:2 }}</td>
     <td><span class="status">{{ quotation.get_status_display }}</span></td>
-    <td>{{ quotation.expires_at|date:"d M, H:i"|default:"—" }}</td>
+    <td>{{ quotation.expires_at|date:"d M, H:i"|default:"—" }}{% if quotation.closure_reason %}<small>{{ quotation.closure_reason }}</small>{% endif %}</td>
     <td><a href="{% url 'preorders:operations-quotation' quotation.id %}">Review</a>
     </td></tr>{% empty %}<tr><td colspan="7">No quotations yet.</td></tr>{% endfor %}
 </tbody>

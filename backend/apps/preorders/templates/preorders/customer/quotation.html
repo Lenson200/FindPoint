@@ -44,7 +44,7 @@
 {% endif %}
 <section class="detail-grid">
   <article class="panel"><p class="eyebrow">Delivery</p><h3>{{ quotation.get_delivery_option_display }}</h3><p>{{ quotation.delivery_address }}</p><small>{{ quotation.delivery_window|default:"No specific time window selected" }}</small></article>
-  <article class="panel"><p class="eyebrow">Commercial terms</p><h3>{{ quotation.get_payment_terms_display }}</h3><p>Estimated delivery {{ quotation.shipment.estimated_delivery_date|date:"d M Y" }}</p>{% if quotation.expires_at %}<small>Valid until {{ quotation.expires_at|date:"d M Y, H:i" }}</small>{% endif %}</article>
+  <article class="panel"><p class="eyebrow">Commercial terms</p><h3>{{ quotation.get_payment_terms_display }}</h3><p>Estimated delivery {{ quotation.shipment.estimated_delivery_date|date:"d M Y" }}</p>{% if quotation.preferred_delivery_at %}<p>Preferred arrival/delivery {{ quotation.preferred_delivery_at|date:"d M Y, H:i" }}</p>{% endif %}{% if quotation.expires_at %}<small>Valid until {{ quotation.expires_at|date:"d M Y, H:i" }}</small>{% endif %}</article>
 </section>
 {% if quotation.status == "draft" %}
 <form method="post" action="{% url 'preorders:issue' quotation.reference quotation.access_token %}" class="approval-box">
@@ -57,6 +57,8 @@
 <section class="panel success-panel"><h2>Acceptance received</h2><p>FindPoint is validating the order and available shipment capacity. Your sales order will be confirmed here.</p></section>
 {% elif quotation.sales_order %}
 <section class="panel success-panel"><p class="eyebrow">Sales order</p><h2>{{ quotation.sales_order.reference }}</h2><p>{{ quotation.sales_order.get_status_display }}</p></section>
+{% elif quotation.status == "closed" %}
+<section class="panel warning-panel"><h2>This quotation was closed.</h2><p>{{ quotation.closure_reason }}</p></section>
 {% elif quotation.is_expired or quotation.status == "expired" %}
 <section class="panel warning-panel"><h2>This quotation has expired.</h2><p>Start a new quotation for the current shipment to receive updated pricing and capacity.</p><a class="button" href="{% url 'preorders:home' %}">Request a new quotation</a></section>
 {% endif %}

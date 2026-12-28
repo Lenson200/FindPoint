@@ -293,3 +293,30 @@ def confirm_quotation(quotation, confirmed_by):
         )
         return order
 
+
+def close_quotation(quotation, closed_by, reason):
+    reason = reason.strip()
+    if not reason:
+        raise ValidationError("Enter a reason for closing this quotation.")
+    if quotation.status in (
+        Quotation.Status.CONFIRMED,
+        Quotation.Status.CLOSED,
+        Quotation.Status.CANCELLED,
+        Quotation.Status.REJECTED,
+    ):
+        raise ValidationError("This quotation cannot be closed in its current state.")
+    quotation.status = Quotation.Status.CLOSED
+    quotation.closed_at = timezone.now()
+    quotation.closed_by = closed_by
+    quotation.closure_reason = reason
+    quotation.save(
+        update_fields=[
+            "status",
+            "closed_at",
+            "closed_by",
+            "closure_reason",
+            "updated_at",
+        ]
+    )
+    return quotation
+

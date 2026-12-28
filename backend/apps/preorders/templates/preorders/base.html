@@ -48,6 +48,86 @@
           report("preorder-form-error");
         }
       });
+      const buildToolbar = (container, rows, statusIndex = -1) => {
+        if (!container || !rows.length) return;
+        const toolbar = document.createElement("div");
+        toolbar.className = "table-toolbar";
+        const search = document.createElement("input");
+        search.type = "search";
+        search.placeholder = "Search rows...";
+        search.setAttribute("aria-label", "Search rows");
+        toolbar.appendChild(search);
+        const filters = document.createElement("div");
+        filters.className = "filter-buttons";
+        const values = new Set();
+        rows.forEach((row) => {
+          const status =
+            row.querySelector(".status") ||
+            row.querySelector("[data-status]") ||
+            (statusIndex >= 0 ? row.children[statusIndex] : null);
+          if (status && status.textContent.trim() && !status.querySelector("a, button")) {
+            values.add(status.textContent.trim());
+          }
+        });
+        if (!values.size && rows.every((row) => row.tagName === "TR")) {
+          rows.forEach((row) => {
+            const category = row.children[0]?.textContent.trim();
+            if (category) values.add(category);
+          });
+        }
+        const buttons = ["All", ...values];
+        if (!values.size && rows.some((row) => row.querySelector("a, button"))) {
+          buttons.push("With actions", "No actions");
+        }
+        let active = "All";
+        buttons.forEach((value) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "filter-button" + (value === "All" ? " active" : "");
+          button.textContent = value;
+          button.addEventListener("click", () => {
+            active = value;
+            filters.querySelectorAll("button").forEach((item) => item.classList.toggle("active", item === button));
+            apply();
+          });
+          filters.appendChild(button);
+        });
+        toolbar.appendChild(filters);
+        container.parentNode.insertBefore(toolbar, container);
+        const apply = () => {
+          const query = search.value.trim().toLowerCase();
+          rows.forEach((row) => {
+            const text = row.textContent.toLowerCase();
+            const category =
+              (
+                row.querySelector(".status") ||
+                row.querySelector("[data-status]") ||
+                (statusIndex >= 0 ? row.children[statusIndex] : null)
+              )?.textContent.trim() ||
+              (row.tagName === "TR" ? row.children[0]?.textContent.trim() || "" : "");
+            const hasAction = Boolean(row.querySelector("a, button"));
+            const matchesButton =
+              active === "All" ||
+              active === category ||
+              (active === "With actions" && hasAction) ||
+              (active === "No actions" && !hasAction);
+            row.hidden = !(!query || text.includes(query)) || !matchesButton;
+          });
+        };
+        search.addEventListener("input", apply);
+      };
+      document.querySelectorAll("table tbody").forEach((body) => {
+        const rows = [...body.querySelectorAll("tr")].filter((row) => row.querySelectorAll("td").length > 1);
+        const table = body.closest("table");
+        const headings = [...table.querySelectorAll("thead th")];
+        const statusIndex = headings.findIndex((heading) =>
+          /status|state|approval/i.test(heading.textContent)
+        );
+        buildToolbar(table, rows, statusIndex);
+      });
+      document.querySelectorAll(".filterable-list").forEach((list) => {
+        buildToolbar(list, [...list.querySelectorAll(".list-row, .shipment-card, .timeline-item")]);
+      });
     })();
   </script>
 </body>

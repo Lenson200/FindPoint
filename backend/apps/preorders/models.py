@@ -58,6 +58,7 @@ class ShipmentWeek(models.Model):
     departure_date = models.DateField()
     estimated_arrival_date = models.DateField()
     estimated_delivery_date = models.DateField()
+    preferred_delivery_at = models.DateTimeField(null=True, blank=True)
     usd_to_qar_rate = models.DecimalField(
         max_digits=8,
         decimal_places=4,
@@ -194,6 +195,7 @@ class Quotation(models.Model):
         ACCEPTED = "accepted", "Awaiting administrator confirmation"
         CONFIRMED = "confirmed", "Order confirmed"
         EXPIRED = "expired", "Expired"
+        CLOSED = "closed", "Closed"
         REJECTED = "rejected", "Rejected"
         CANCELLED = "cancelled", "Cancelled"
 
@@ -228,6 +230,7 @@ class Quotation(models.Model):
         max_length=30, choices=DeliveryOption.choices, default=DeliveryOption.SCHEDULED
     )
     delivery_window = models.CharField(max_length=160, blank=True)
+    preferred_delivery_at = models.DateTimeField(null=True, blank=True)
     delivery_charge_qar = models.DecimalField(
         max_digits=10,
         decimal_places=2,
@@ -245,6 +248,15 @@ class Quotation(models.Model):
     rounding_approved_at = models.DateTimeField(null=True, blank=True)
     accepted_at = models.DateTimeField(null=True, blank=True)
     confirmed_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="closed_preorder_quotations",
+    )
+    closure_reason = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -269,7 +281,7 @@ class Quotation(models.Model):
         return self.expires_at is not None and timezone.now() > self.expires_at
 
     def expire_if_needed(self):
-        if self.status == self.Status.ISSUED and self.is_expired:
+        if self.status in (self.Status.ISSUED, self.Status.ACCEPTED) and self.is_expired:
             self.status = self.Status.EXPIRED
             self.save(update_fields=["status", "updated_at"])
 

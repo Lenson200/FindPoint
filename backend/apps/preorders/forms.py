@@ -66,6 +66,7 @@ class ShipmentForm(forms.ModelForm):
             "departure_date",
             "estimated_arrival_date",
             "estimated_delivery_date",
+            "preferred_delivery_at",
             "usd_to_qar_rate",
             "quotation_valid_hours",
             "status",
@@ -74,6 +75,7 @@ class ShipmentForm(forms.ModelForm):
         labels = {
             "origin_country": "Origin country",
             "order_deadline": "Customer order deadline",
+            "preferred_delivery_at": "Preferred delivery date and time",
         }
         help_texts = {
             "origin_country": "The shipment ID and display name are generated automatically.",
@@ -85,4 +87,7 @@ class ShipmentForm(forms.ModelForm):
             "departure_date": forms.DateInput(attrs={"type": "date"}),
             "estimated_arrival_date": forms.DateInput(attrs={"type": "date"}),
             "estimated_delivery_date": forms.DateInput(attrs={"type": "date"}),
+            "preferred_delivery_at": forms.DateTimeInput(
+                attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"
+            ),
         }

@@ -452,6 +452,111 @@ class PreorderCustomerFlowTests(TestCase):
             self.assertEqual(response["Content-Type"], "application/pdf")
             self.assertTrue(response.content.startswith(b"%PDF"))
 
+    def test_invoice_pdf_failure_returns_service_unavailable(self):
+        staff = User.objects.create_superuser(
+            "invoice-admin", "invoice@findpointco.com", "secure-admin-password-3"
+        )
+        self.client.force_login(staff)
+        quotation = self.make_quotation_with_line()
+        issue_quotation(quotation)
+        accept_quotation(quotation)
+        order = confirm_quotation(quotation, staff)
+
+        with patch(
+            "apps.preorders.views.invoice_pdf",
+            side_effect=ValueError("renderer unavailable"),
+        ):
+            response = self.client.get(
+                reverse(
+                    "preorders:operations-invoice-pdf",
+                    args=[order.quotation.invoice.pk],
+                )
+            )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertContains(response, "invoice PDF could not be generated", status_code=503)
+
+    def test_shipment_delivery_time_is_copied_to_quotation(self):
+        preferred = timezone.now() + timedelta(days=5)
+        self.shipment.preferred_delivery_at = preferred
+        self.shipment.save(update_fields=["preferred_delivery_at"])
+
+        response = self.client.post(
+            reverse("preorders:start", args=[self.shipment.pk]),
+            self.quote_data(),
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            Quotation.objects.get().preferred_delivery_at,
+            preferred,
+        )
+
+    def test_staff_can_close_an_expired_quotation(self):
+        staff = User.objects.create_superuser(
+            "close-admin", "close@findpointco.com", "secure-admin-password-3"
+        )
+        self.client.force_login(staff)
+        quotation = self.make_quotation_with_line()
+        quotation.status = Quotation.Status.EXPIRED
+        quotation.save(update_fields=["status"])
+
+        response = self.client.post(
+            reverse("preorders:operations-quotation", args=[quotation.pk]),
+            {
+                "action": "close",
+                "closure_reason": "The shipment week expired.",
+            },
+        )
+
+        self.assertRedirects(response, reverse("preorders:operations-quotations"))
+        quotation.refresh_from_db()
+        self.assertEqual(quotation.status, Quotation.Status.CLOSED)
+        self.assertEqual(quotation.closure_reason, "The shipment week expired.")
+        self.assertEqual(quotation.closed_by, staff)
+
+    def test_staff_can_process_unaccepted_quotation_as_sales_order(self):
+        staff = User.objects.create_superuser(
+            "sales-admin", "sales@findpointco.com", "secure-admin-password-3"
+        )
+        self.client.force_login(staff)
+        quotation = self.make_quotation_with_line()
+        issue_quotation(quotation)
+
+        response = self.client.post(
+            reverse("preorders:operations-quotation", args=[quotation.pk]),
+            {"action": "process-sales"},
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        quotation.refresh_from_db()
+        self.assertEqual(quotation.status, Quotation.Status.CONFIRMED)
+        self.assertTrue(SalesOrder.objects.filter(quotation=quotation).exists())
+        self.assertTrue(Invoice.objects.filter(quotation=quotation).exists())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(quotation.sales_order.reference, mail.outbox[0].subject)
+
+    def make_quotation_with_line(self):
+        quotation = Quotation.objects.create(
+            shipment=self.shipment,
+            company_name="Green Market",
+            contact_name="Operations Buyer",
+            contact_email="buyer@greenmarket.example",
+            customer_email="buyer@greenmarket.example",
+            phone="+97451112222",
+            delivery_address="Doha",
+        )
+        QuotationLine.objects.create(
+            quotation=quotation,
+            **calculate_line(
+                self.capacity,
+                Decimal("4"),
+                QuotationLine.OrderingPolicy.FULL_BOX,
+            ),
+        )
+        return quotation
+
     def test_staff_sales_report_with_and_without_orders(self):
         staff = User.objects.create_user("reports", password="secure-password-3", is_staff=True)
         self.client.force_login(staff)
