@@ -7,10 +7,10 @@
   <h1>Pre-order operations</h1><p>Capacity, quotations, confirmations, consolidation and fulfilment in one view.</p>
 </section>
 <div class="metric-grid">
-  <article><span>{{ counts.open_shipments }}</span><p>Open shipments</p></article>
-  <article><span>{{ counts.pending_quotes }}</span><p>Accepted orders awaiting confirmation</p></article>
-  <article><span>{{ counts.issued_quotes }}</span><p>Open quotations</p></article>
-  <article><span>{{ counts.active_orders }}</span><p>Active sales orders</p></article>
+  <a class="metric-card" href="{% url 'preorders:operations-shipment-new' %}"><span>{{ counts.open_shipments }}</span><p>Open shipments</p></a>
+  <a class="metric-card" href="{% url 'preorders:operations-quotations' %}?status=accepted"><span>{{ counts.pending_quotes }}</span><p>Accepted orders awaiting confirmation</p></a>
+  <a class="metric-card" href="{% url 'preorders:operations-quotations' %}?status=issued"><span>{{ counts.issued_quotes }}</span><p>Open quotations</p></a>
+  <a class="metric-card" href="{% url 'preorders:operations-quotations' %}?scope=active_sales"><span>{{ counts.active_orders }}</span><p>Active sales orders</p></a>
 </div>
 <section class="panel filterable-list">
   <div class="section-heading">

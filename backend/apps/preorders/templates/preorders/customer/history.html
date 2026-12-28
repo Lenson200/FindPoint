@@ -1,6 +1,14 @@
 {% extends "preorders/base.html" %}
 {% block content %}
-<section class="page-intro"><p class="eyebrow">Customer account</p><h1>Previous quotations and orders</h1></section>
+<section class="page-intro"><p class="eyebrow">Customer account</p><h1>Quotation and order dashboard</h1><p>All quotations associated with {{ request.user.email }} appear here, including requests made before account creation.</p></section>
+{% if customer_profile and customer_profile.approval_status == "pending" %}<section class="panel warning-panel"><h2>Customer access awaiting approval</h2><p>You can review your linked quotation history while an administrator approves your customer profile.</p></section>{% endif %}
+<div class="metric-grid customer-metrics">
+<a class="metric-card" href="{% url 'preorders:history' %}"><span>{{ counts.all }}</span><p>Total quotations</p></a>
+<a class="metric-card" href="{% url 'preorders:history' %}?status=active"><span>{{ counts.active }}</span><p>Active</p></a>
+<a class="metric-card" href="{% url 'preorders:history' %}?status=pending"><span>{{ counts.pending }}</span><p>Awaiting confirmation</p></a>
+<a class="metric-card" href="{% url 'preorders:history' %}?status=completed"><span>{{ counts.completed }}</span><p>Completed orders</p></a>
+<a class="metric-card" href="{% url 'preorders:history' %}?status=closed"><span>{{ counts.closed }}</span><p>Closed / expired</p></a>
+</div>
 <section class="panel table-wrap"><table><thead><tr><th>Quotation</th><th>Shipment</th><th>Total</th><th>Status</th><th>Created</th><th></th></tr></thead><tbody>
 {% for quotation in quotations %}<tr><td>{{ quotation.reference }}</td><td>{{ quotation.shipment.name }}</td><td>QAR {{ quotation.total_qar|floatformat:2 }}</td><td><span class="status">{{ quotation.get_status_display }}</span></td><td>{{ quotation.created_at|date:"d M Y" }}</td><td><a href="{% url 'preorders:quotation' quotation.reference quotation.access_token %}">View</a></td></tr>
 {% empty %}<tr><td colspan="6">No quotations have been linked to this account yet.</td></tr>{% endfor %}

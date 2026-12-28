@@ -348,8 +348,44 @@ def quotation_history(request):
     quotations = Quotation.objects.filter(
         Q(user=request.user) | Q(customer_email__iexact=request.user.email)
     ).select_related("shipment")
+    counts = {
+        "all": quotations.count(),
+        "active": quotations.filter(
+            status__in=(Quotation.Status.DRAFT, Quotation.Status.ISSUED)
+        ).count(),
+        "pending": quotations.filter(status=Quotation.Status.ACCEPTED).count(),
+        "completed": quotations.filter(status=Quotation.Status.CONFIRMED).count(),
+        "closed": quotations.filter(
+            status__in=(
+                Quotation.Status.CLOSED,
+                Quotation.Status.EXPIRED,
+                Quotation.Status.REJECTED,
+                Quotation.Status.CANCELLED,
+            )
+        ).count(),
+    }
+    selected_status = request.GET.get("status")
+    status_groups = {
+        "active": (Quotation.Status.DRAFT, Quotation.Status.ISSUED),
+        "pending": (Quotation.Status.ACCEPTED,),
+        "completed": (Quotation.Status.CONFIRMED,),
+        "closed": (
+            Quotation.Status.CLOSED,
+            Quotation.Status.EXPIRED,
+            Quotation.Status.REJECTED,
+            Quotation.Status.CANCELLED,
+        ),
+    }
+    if selected_status in status_groups:
+        quotations = quotations.filter(status__in=status_groups[selected_status])
     return render(
-        request, "preorders/customer/history.html", {"quotations": quotations}
+        request,
+        "preorders/customer/history.html",
+        {
+            "quotations": quotations,
+            "counts": counts,
+            "customer_profile": getattr(request.user, "customer_profile", None),
+        },
     )
 
 @login_required(login_url="/account")
@@ -488,6 +524,26 @@ def quotation_queue(request):
     quotations = Quotation.objects.select_related("shipment", "sales_order").prefetch_related(
         "acceptance"
     )
+    status = request.GET.get("status")
+    if status in Quotation.Status.values:
+        quotations = quotations.filter(status=status)
+    if request.GET.get("scope") == "active_sales":
+        quotations = quotations.filter(
+            status=Quotation.Status.CONFIRMED,
+        ).exclude(
+            sales_order__status__in=(
+                SalesOrder.Status.DELIVERED,
+                SalesOrder.Status.CANCELLED,
+            )
+        )
+    query = request.GET.get("q", "").strip()
+    if query:
+        quotations = quotations.filter(
+            Q(reference__icontains=query)
+            | Q(company_name__icontains=query)
+            | Q(customer_email__icontains=query)
+            | Q(shipment__code__icontains=query)
+        )
     return render(
         request,
         "preorders/operations/quotations.html",
@@ -738,10 +794,20 @@ def payment_management(request, invoice_id):
 
 @user_passes_test(staff_only, login_url=settings.DJANGO_ADMIN_LOGIN_URL)
 def invoice_list(request):
+    invoices = Invoice.objects.select_related("quotation__shipment").all()
+    status = request.GET.get("status")
+    if status in Invoice.Status.values:
+        invoices = invoices.filter(status=status)
+    if status == "outstanding":
+        invoices = invoices.filter(balance_due_qar__gt=0).exclude(
+            status=Invoice.Status.CANCELLED
+        )
+    if request.GET.get("scope") == "payments":
+        invoices = invoices.filter(payments__status=Payment.Status.PAID).distinct()
     return render(
         request,
         "preorders/operations/invoices.html",
-        {"invoices": Invoice.objects.select_related("quotation__shipment").all()},
+        {"invoices": invoices},
     )
 
 

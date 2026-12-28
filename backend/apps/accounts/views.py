@@ -12,6 +12,14 @@ from .models import CustomerProfile
 User = get_user_model()
 
 
+def link_existing_quotations(user):
+    from apps.preorders.models import Quotation
+
+    return Quotation.objects.filter(
+        customer_email__iexact=user.email, user__isnull=True
+    ).update(user=user)
+
+
 @csrf_exempt
 @api_view("POST")
 def register(request):
@@ -44,8 +52,23 @@ def register(request):
             )
             profile.full_clean()
             profile.save()
+            linked_quotations = link_existing_quotations(user)
         login(request, user)
-        return JsonResponse({"id": user.pk, "username": user.username, "email": user.email}, status=201)
+        return JsonResponse(
+            {
+                "id": user.pk,
+                "username": user.username,
+                "email": user.email,
+                "approval_status": profile.approval_status,
+                "linked_quotations": linked_quotations,
+                "dashboard_url": "/customer/preorders/my-quotations/",
+                "detail": (
+                    "Your customer access request was submitted for approval. "
+                    "Existing quotations for your email are now linked to your account."
+                ),
+            },
+            status=201,
+        )
     except (ValidationError, TypeError) as error:
         return validation_response(error if isinstance(error, ValidationError) else ValidationError(str(error)))
 
@@ -64,13 +87,20 @@ def session_login(request):
         user = authenticate(request, username=username, password=data.get("password", ""))
         if user is None:
             return JsonResponse({"detail": "Invalid credentials."}, status=401)
+        linked_quotations = link_existing_quotations(user)
         login(request, user)
+        approval_status = getattr(
+            getattr(user, "customer_profile", None), "approval_status", "approved"
+        )
         return JsonResponse(
             {
                 "authenticated": True,
                 "username": user.username,
                 "email": user.email,
                 "full_name": user.get_full_name(),
+                "approval_status": approval_status,
+                "linked_quotations": linked_quotations,
+                "dashboard_url": "/customer/preorders/my-quotations/",
             }
         )
     except ValidationError as error:
@@ -98,6 +128,7 @@ def profile(request):
             "company": customer.company,
             "phone": customer.phone,
             "is_approved_wholesale": customer.is_approved_wholesale,
+            "approval_status": customer.approval_status,
         }
     )
 
